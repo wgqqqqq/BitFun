@@ -1,10 +1,9 @@
-// The phone layout (visual spec §2.2, §3 PhoneTabBar, §4.2): under 720 px there
-// is no sidebar; a 48 top bar and a tab bar take its place. With the Super Agent
-// UI gated off (the default, `src/productGates.ts`) the tabs are Sessions (the
-// account's device → workspace → session tree, the phone's first screen) and
-// Library, and the avatar opens Settings; with it on they are OpenBitFun,
-// Sessions and Library, and ☰ opens the conversation history. A session (a
-// pushed page) draws without the tab bar.
+// Chat-First phone layout: under 720 px the phone opens directly on the chat
+// canvas (no bottom tab bar) with a floating top bar (☰ drawer | centered
+// context pill | workspace tools & actions), a ChatGPT-style push-over left
+// drawer holding Search, Library, Devices & Workspaces, flat time-grouped
+// sessions, and the bottom Account/Settings row, plus multi-detent bottom sheets
+// for tools, context switching, and menus.
 
 import { expect, open, test } from "nsh/test";
 import { createBackend, fleetDeviceRow, fleetObpHost, fleetSessionRow } from "./support";
@@ -39,72 +38,73 @@ function host() {
   });
 }
 
-test("a phone opens on Sessions, the device tree, with Library as the other tab", async () => {
+test("a phone opens directly on the Chat-First canvas with push-over drawer, no bottom tab bar, and full destinations", async () => {
   const entry = host();
   const app = await open("./fixtures/obpApp.tsx", { ...PHONE, host: { handlers: entry.handlers } });
-  await app.waitFor("phone-tab-bar");
-  for (const tab of ["all-sessions", "library"]) {
-    expect([tab, app.shows(`phone-tab-${tab}`)]).toEqual([tab, true]);
-  }
-  expect(app.shows("phone-tab-inbox")).toBe(false);
-  expect(app.shows("phone-tab-openbitfun")).toBe(false);
-  expect(app.shows("phone-history")).toBe(false);
-  // The first screen is the tree: this device, its workspace, then its sessions.
-  await app.waitFor("label:session-list-scene");
-  await app.waitFor("NSH skeleton");
+  await app.waitFor("phone-drawer-toggle");
+  expect(app.shows("phone-tab-bar")).toBe(false);
+  expect(app.shows("mobile-context-pill")).toBe(true);
   expect(app.texts().some(text => text.includes("Super Agent"))).toBe(false);
-  // The avatar on the first screen opens Settings, a pushed page without the tab bar.
+
+  // Tapping ☰ slides open the ChatGPT-style left drawer with search, library, workspaces, flat sessions, and account.
+  await app.press("phone-drawer-toggle");
+  await app.waitFor("mobile-nav-drawer");
+  expect(app.shows("mobile-drawer-search")).toBe(true);
+  expect(app.shows("mobile-drawer-new-chat")).toBe(true);
+  expect(app.shows("mobile-drawer-library")).toBe(true);
+  expect(app.shows("mobile-drawer-devices")).toBe(true);
+  await app.waitFor("NSH skeleton");
+
+  // Navigating to Library shows the mobile top bar and back returns to chat.
+  await app.press("mobile-drawer-library");
+  await app.waitFor("library-tab-assistants");
+  expect(app.shows("phone-top-bar")).toBe(true);
+  await app.press("phone-back");
+  await app.waitFor("phone-drawer-toggle");
+
+  // Opening Settings from the drawer's pinned account row works and back returns to chat.
+  await app.press("phone-drawer-toggle");
+  await app.waitFor("phone-account");
   await app.press("phone-account");
   await app.waitFor("text:Preferences");
   expect(app.shows("phone-tab-bar")).toBe(false);
   await app.press("phone-back");
-  await app.waitFor("phone-tab-bar");
+  await app.waitFor("phone-drawer-toggle");
 });
 
-test("with Super Agent on, a phone gets its three tabs and the top bar instead of the sidebar", async () => {
+test("tapping the centered context pill opens the mobile Devices & Workspaces sheet", async () => {
+  const entry = host();
+  const app = await open("./fixtures/obpApp.tsx", { ...PHONE, host: { handlers: entry.handlers } });
+  await app.waitFor("mobile-context-pill");
+  await app.press("mobile-context-pill");
+  await app.waitFor("mobile-context-sheet");
+  await app.waitFor("mobile-context-workspace-workspace-1");
+  await app.press("mobile-context-close");
+  await app.waitUntil(() => !app.shows("mobile-context-sheet"));
+});
+
+test("with Super Agent on, ☰ opens the unified mobile drawer with cloud history and account settings", async () => {
   const entry = host();
   const app = await open(APP_SUPER_AGENT, { ...PHONE, host: { handlers: entry.handlers } });
-  await app.waitFor("phone-tab-bar");
-  for (const tab of ["openbitfun", "all-sessions", "library"]) {
-    expect([tab, app.shows(`phone-tab-${tab}`)]).toEqual([tab, true]);
-  }
-  expect(app.shows("phone-tab-inbox")).toBe(false);
-  expect(app.shows("nav-all-sessions")).toBe(false);
+  await app.waitFor("phone-drawer-toggle");
+  expect(app.shows("phone-tab-bar")).toBe(false);
   expect(app.shows("phone-top-bar")).toBe(true);
+  await app.press("phone-drawer-toggle");
+  await app.waitFor("mobile-nav-drawer");
+  await app.press("mobile-drawer-scrim");
+  await app.waitUntil(() => !app.shows("mobile-nav-drawer"));
 
-  // Tabs switch destinations and the top bar names them.
-  await app.press("phone-tab-library");
-  await app.waitFor("library-tab-assistants");
-  await app.press("phone-tab-all-sessions");
-  await app.waitFor("label:session-list-scene");
-  await app.press("phone-tab-openbitfun");
-  await app.waitUntil(() => app.texts().includes("Super Agent"));
-});
-
-test("with Super Agent on, ☰ opens the conversation history as a drawer, and the avatar opens Settings", async () => {
-  const entry = host();
-  const app = await open(APP_SUPER_AGENT, { ...PHONE, host: { handlers: entry.handlers } });
-  await app.waitFor("phone-history");
-  await app.press("phone-history");
-  await app.waitFor("phone-history-drawer");
-  await app.press("compact-drawer-scrim");
-  await app.waitUntil(() => !app.shows("phone-history-drawer"));
+  await app.press("phone-drawer-toggle");
+  await app.waitFor("phone-account");
   await app.press("phone-account");
   await app.waitFor("text:Preferences");
   expect(app.shows("phone-tab-bar")).toBe(false);
 });
 
-test("a session opened on a phone is a pushed page without the tab bar", async () => {
-  const entry = host();
-  const app = await open("./fixtures/obpApp.tsx", { ...PHONE, host: { handlers: entry.handlers } });
-  await app.press("phone-tab-all-sessions");
-  await app.press("label:NSH skeleton");
-  await app.waitUntil(() => !app.shows("phone-tab-bar"));
-  expect(app.shows("phone-top-bar")).toBe(false);
-});
-
 test("user and assistant message actions have the same compact spacing on a phone", async () => {
   const app = await open("./fixtures/obpApp.tsx", { ...PHONE, host: { handlers: host().handlers } });
+  await app.waitFor("phone-drawer-toggle");
+  await app.press("phone-drawer-toggle");
   await app.waitFor("label:NSH skeleton");
   await app.press("label:NSH skeleton");
   await app.waitFor("fork-turn-turn-2");
@@ -174,6 +174,8 @@ test("a wrapped turn footer on a phone expands vertically without overlapping th
     },
   });
   const app = await open("./fixtures/obpApp.tsx", { ...PHONE, host: { handlers: entry.handlers } });
+  await app.waitFor("phone-drawer-toggle");
+  await app.press("phone-drawer-toggle");
   await app.waitFor("label:NSH skeleton");
   await app.press("label:NSH skeleton");
   await app.waitFor("turn-footer-turn-1");
@@ -186,19 +188,21 @@ test("a wrapped turn footer on a phone expands vertically without overlapping th
   expect(footerBox.y + footerBox.height).toBeLessThanOrEqual(nextUserBox.y);
 });
 
-test("a phone session exposes the right sidebar beside ⋯ with touch-friendly inspector chrome and no split-only entries", async () => {
+test("a phone session exposes workspace tools in a multi-detent bottom sheet and omits desktop split-only entries", async () => {
   const entry = host();
   const app = await open("./fixtures/obpApp.tsx", { ...PHONE, host: { handlers: entry.handlers } });
-  await app.waitFor("label:session-list-scene");
+  await app.waitFor("phone-drawer-toggle");
+  await app.press("phone-drawer-toggle");
   await app.waitFor("NSH skeleton");
 
-  // Session list overflow menu omits desktop-only split view on phone.
+  // Drawer session overflow menu opens as a native sheet and omits desktop-only split view.
   await app.press("sidebar-session-actions-session-1");
   await app.waitFor("session-menu-rename-session-1");
   expect(app.shows("session-menu-split-session-1")).toBe(false);
-  await app.press("sidebar-session-actions-session-1");
+  await app.keyboard.press("Escape");
+  await app.waitUntil(() => !app.shows("session-menu-rename-session-1"));
 
-  // Open the session: right sidebar sits to the left of ⋯; split button stays hidden.
+  // Open the session: workspace tools sit beside ⋯; split button stays hidden.
   await app.press("label:NSH skeleton");
   await app.waitFor("id:session-tools-toggle");
   await app.waitFor("thread-actions-trigger");
@@ -209,9 +213,11 @@ test("a phone session exposes the right sidebar beside ⋯ with touch-friendly i
   expect(toolsBox.height).toBeGreaterThanOrEqual(44);
   expect(toolsBox.x + toolsBox.width).toBeLessThanOrEqual(moreBox.x + 1);
 
-  // Opening the right sidebar fills the phone canvas without desktop dock/expand controls.
+  // Opening workspace tools presents a multi-detent bottom sheet without desktop dock/expand controls.
   await app.press("id:session-tools-toggle");
+  await app.waitFor("aux-pane-sheet");
   await app.waitFor("id:aux-pane-header");
+  expect(app.shows("aux-pane-detent-toggle")).toBe(true);
   expect(app.shows("aux-dock-toggle")).toBe(false);
   expect(app.shows("aux-expand")).toBe(false);
   expect(app.shows("aux-dock-drag-handle")).toBe(false);
@@ -221,7 +227,7 @@ test("a phone session exposes the right sidebar beside ⋯ with touch-friendly i
   expect(closeBox.width).toBeGreaterThanOrEqual(44);
   expect(closeBox.height).toBeGreaterThanOrEqual(44);
 
-  // Tabs are reachable and closing returns directly to the session header.
+  // Tabs switch cleanly and closing returns directly to the session header.
   await app.press("aux-tab-git");
   expect(app.accessibility("aux-tab-git")?.selected).toBe(true);
   await app.press("aux-close");

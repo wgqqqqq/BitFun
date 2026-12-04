@@ -225,7 +225,6 @@ export const revealedDevice = signal<string | null>(null);
  * `devices` are older ids of the same place.
  */
 function sessionListScene(): SceneId {
-  if (compactLayout()) return "all-sessions";
   drawerOpen.set(true);
   return "sessions";
 }
