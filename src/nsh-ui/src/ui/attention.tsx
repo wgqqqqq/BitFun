@@ -27,6 +27,7 @@ import type { FleetPrompt } from "../fleetTypes";
 import { tr } from "../i18n";
 import { readQuestions, type QuestionAnswers, type QuestionDraft, type QuestionView } from "../questionDraft";
 import { compactLayout, controlHeight, fontMono, layout, palette, radii, space, textLineHeight, textSize, textStyle } from "../theme";
+import { mobileHaptics } from "../mobile/mobileState";
 import { DeviceBadge, StateMark, deviceException, type DeviceException, type MarkState } from "./fleet";
 import { Icon } from "./icons";
 import { MOTION_DURATION, MOTION_EASE_STANDARD, paintTransition, pressTransition, tactileActiveStyle } from "./motion";
@@ -485,11 +486,13 @@ export function PromptAttention(props: PromptAttentionProps) {
   };
 
   const reply = (value: PermissionReply) => {
+    mobileHaptics.notification(value === "reject" ? "warning" : "success");
     const answer: PromptAnswer = { kind: "permission", reply: value };
     void answerPrompt(props.prompt, answer, props.send).then(ok => finish(answer, ok));
   };
 
   const sendAnswers = (answers: QuestionAnswers) => {
+    mobileHaptics.notification("success");
     const answer: PromptAnswer = { kind: "question", answers };
     void answerPrompt(props.prompt, answer, props.send).then(ok => finish(answer, ok));
   };

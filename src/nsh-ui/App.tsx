@@ -267,6 +267,7 @@ import { GlobalSearchPanel } from "./src/ui/GlobalSearchPanel";
 import { ImageLightboxHost } from "./src/ui/ImageLightbox";
 import {
   MOTION_DURATION,
+  MOTION_EASE_DRAWER,
   SelectionCapsule,
   SmoothSwap,
   createDirectionTracker,
@@ -342,10 +343,17 @@ import {
   splitPanesHaveDifferentWorkspaces,
   type AuxPaneScopeInfo,
 } from "./src/auxScope";
-import { PhoneTabBar, deviceGlyphIcon, type PhoneTab } from "./src/ui/fleet";
-import { PhoneMaterial } from "./src/ui/phone/PhoneMaterial";
-import { PhoneNavigationBar } from "./src/ui/phone/PhoneNavigationBar";
-import { PhoneEdgeBackGesture } from "./src/ui/phone/PhoneEdgeBackGesture";
+import { deviceGlyphIcon } from "./src/ui/fleet";
+import { MobileContextSheet } from "./src/mobile/MobileContextSheet";
+import { MobileEdgeBackGesture } from "./src/mobile/MobileEdgeBackGesture";
+import { MobileNavDrawer } from "./src/mobile/MobileNavDrawer";
+import { MobileInTreeSheet } from "./src/mobile/MobileSheet";
+import { MobileSurface } from "./src/mobile/MobileSurface";
+import {
+  mobileSpringProfile,
+  mobileSpringTransition,
+} from "./src/mobile/mobilePlatform";
+import { mobileAuxDetent, mobileHaptics, mobileNeedsAttentionSessions } from "./src/mobile/mobileState";
 import { WhiteboardRenderer } from "./src/ui/WhiteboardRenderer";
 import { BrowserPageLayer, BrowserScene } from "./src/scenes/BrowserScene";
 import type { SettingsPageId } from "./src/settingsStore";
@@ -730,8 +738,7 @@ function sceneGroupKey(): string {
     case "all-sessions":
     case "devices":
     case "device":
-      // The phone's session list; a wide window lists sessions in its sidebar.
-      return compactShell() ? "all-sessions" : "sessions";
+      return "sessions";
     case "library":
     case "assistants":
     case "agents":
@@ -2252,7 +2259,7 @@ function AuxPane(props: { captionInset?: () => number } = {}) {
         minWidth: 0,
         minHeight: 0,
         flexDirection: "column",
-        paddingBottom: compactShell() && !phoneTabScenes().includes(activeScene()) ? safeArea().bottom : 0,
+        paddingBottom: compactShell() ? Math.max(space.sm, safeArea().bottom) : 0,
         backgroundColor: palette().canvas,
       }}
     >
@@ -2705,7 +2712,7 @@ const collapsedNavInset = computed(() =>
 const canvasWidthAllowance = computed(() => floatingCanvas() ? 2 * layout.canvasInset : 0);
 
 function auxFillsScene(): boolean {
-  return auxPaneMaximized() || compactShell();
+  return auxPaneMaximized();
 }
 
 const auxCanvasWidth = computed(() => {
@@ -2748,7 +2755,7 @@ const sessionPanelOverlayInset = computed(() =>
  * between docked and sheet modes mid-drag.
  */
 const auxAsSheet = computed(() => {
-  if (auxFillsScene() || auxPaneSide() === "bottom" || auxAsOverlay()) return false;
+  if (compactShell() || auxFillsScene() || auxPaneSide() === "bottom" || auxAsOverlay()) return false;
   const width = shellWidth();
   if (width <= 0) return false;
   const canvasAllowance = auxCanvasWidth() - AUX_MIN_WIDTH - AUX_RESIZE_HANDLE_WIDTH;
@@ -2946,19 +2953,6 @@ function SceneTopBar() {
 }
 
 const WORKSPACE_TOOL_SCENES: ReadonlyArray<SceneId> = ["files", "git", "terminal", "browser"];
-/** The phone's tabs when Super Agent is enabled (visual spec §3 PhoneTabBar). */
-const SUPER_AGENT_PHONE_TAB_SCENES: ReadonlyArray<SceneId> = ["openbitfun", "all-sessions", "library"];
-/** With Super Agent gated off, the phone keeps two tabs: Sessions and Library. */
-const DEVICE_PHONE_TAB_SCENES: ReadonlyArray<SceneId> = ["all-sessions", "library"];
-
-function phoneTabScenes(): ReadonlyArray<SceneId> {
-  return superAgentUi() ? SUPER_AGENT_PHONE_TAB_SCENES : DEVICE_PHONE_TAB_SCENES;
-}
-
-/** The phone's first tab: where a pushed page goes back to when there is no history. */
-function phoneHomeScene(): SceneId {
-  return phoneTabScenes()[0]!;
-}
 
 function phoneTitle(scene: SceneId): string {
   switch (scene) {
@@ -2984,143 +2978,192 @@ function phoneTitle(scene: SceneId): string {
 }
 
 /**
- * The phone top bar, 56: ☰ conversations | title | avatar on OpenBitFun; the
- * page title on the other tabs (Library adds its scope chip on the right); ‹
- * and the title on pushed pages. A session draws its own header, so there is
- * none here.
+ * The phone top bar for non-session scenes (Library, Settings, Super Agent,
+ * full-width tools): ‹ back to chat when history exists (else ☰ drawer), title,
+ * and contextual trailing control. A session draws its own ChatGPT-style top bar.
  */
 function PhoneTopBar() {
-  const isTab = () => phoneTabScenes().includes(activeScene());
-  const isHome = () => activeScene() === phoneHomeScene();
   const isLibrary = () => activeScene() === "library";
-  const isLarge = () => isTab() && isHome();
+  const isOpenBitFun = () => activeScene() === "openbitfun";
+  const showDrawerButton = () => isOpenBitFun() || !canGoBack();
+  const hasAttention = () => mobileNeedsAttentionSessions().length > 0;
   const handleBack = () => {
+    mobileHaptics.selection();
     if (activeScene() === "settings" && popSettingsCompactSubpage()) return;
     if (canGoBack()) goBackScene();
-    else navigateScene(phoneHomeScene());
+    else navigateScene("sessions");
   };
   return (
-    <PhoneNavigationBar
+    <MobileSurface
+      role="canvas"
       accessibilityLabel="phone-top-bar"
-      title={phoneTitle(activeScene())}
-      large={isLarge()}
-      leading={
+      style={{
+        height: 54,
+        flexShrink: 0,
+        paddingHorizontal: space.md,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: space.sm,
+      }}
+    >
+      <View style={{ minWidth: 40, alignItems: "flex-start", flexShrink: 0 }}>
         <If
-          when={isTab()}
+          when={showDrawerButton()}
           else={
-            <IconButton
-              icon="chevron-left"
-              size="md"
-              variant="quiet"
+            <MobileSurface
+              role="glassCapsule"
+              accessibilityRole="button"
               accessibilityLabel="phone-back"
+              ripple
+              rippleBorderless
               onPress={handleBack}
-              style={{ width: layout.touchTarget, height: layout.touchTarget, borderRadius: radii.pill }}
-            />
-          }
-        >
-          <If when={superAgentUi() && activeScene() === "openbitfun"}>
-            <IconButton
-              icon="menu"
-              size="md"
-              variant="quiet"
-              accessibilityLabel="phone-history"
-              tooltip={tr("nav.openHistory")}
-              onPress={() => drawerOpen.set(true)}
-              style={{ width: layout.touchTarget, height: layout.touchTarget, borderRadius: radii.pill }}
-            />
-          </If>
-        </If>
-      }
-      trailing={
-        <>
-          <If when={isLibrary()}>
-            <LibraryScopeChip />
-          </If>
-          <If when={!isLibrary() && activeScene() !== "all-sessions" && activeScene() !== "settings"}>
-            <IconButton
-              icon="search"
-              size="md"
-              variant="quiet"
-              accessibilityLabel="phone-search"
-              tooltip={tr("nav.search")}
-              onPress={() => openGlobalSearch()}
-              style={{ width: layout.touchTarget, height: layout.touchTarget, borderRadius: radii.pill }}
-            />
-          </If>
-          <If when={isTab()}>
-            <View
-              role="button"
-              accessibilityLabel="phone-account"
-              onPress={() => navigateScene("settings")}
-              activeStyle={tactileActiveStyle(0.96)}
+              activeStyle={tactileActiveStyle(mobileSpringProfile().pressScale)}
               focusVisibleStyle={focusRingStyle()}
               style={{
-                width: layout.touchTarget,
-                height: layout.touchTarget,
+                width: 38,
+                height: 38,
+                borderRadius: 19,
+                borderCurve: "continuous",
                 alignItems: "center",
                 justifyContent: "center",
-                borderRadius: radii.pill,
                 cursor: "pointer",
                 userSelect: "none",
-                ...pressTransition(MOTION_DURATION.fast),
+                ...mobileSpringTransition("transform, opacity", "control"),
               }}
             >
-              <AccountAvatar size={28} />
-            </View>
-          </If>
-        </>
-      }
-    />
+              <Icon name="chevron-left" size={18} color={palette().text} />
+            </MobileSurface>
+          }
+        >
+          <View style={{ position: "relative" }}>
+            <MobileSurface
+              role="glassCapsule"
+              accessibilityRole="button"
+              accessibilityLabel="phone-drawer-toggle"
+              ripple
+              rippleBorderless
+              onPress={() => {
+                mobileHaptics.selection();
+                drawerOpen.set(true);
+              }}
+              activeStyle={tactileActiveStyle(mobileSpringProfile().pressScale)}
+              focusVisibleStyle={focusRingStyle()}
+              style={{
+                width: 38,
+                height: 38,
+                borderRadius: 19,
+                borderCurve: "continuous",
+                alignItems: "center",
+                justifyContent: "center",
+                cursor: "pointer",
+                userSelect: "none",
+                ...mobileSpringTransition("transform, opacity", "control"),
+              }}
+            >
+              <Icon name="menu" size={18} color={palette().text} />
+            </MobileSurface>
+            <If when={hasAttention()}>
+              <View
+                style={{
+                  position: "absolute",
+                  top: 6,
+                  right: 6,
+                  width: 8,
+                  height: 8,
+                  borderRadius: 4,
+                  backgroundColor: palette().warning,
+                  pointerEvents: "none",
+                }}
+              />
+            </If>
+          </View>
+        </If>
+      </View>
+      <Text
+        role="header"
+        style={{
+          ...textStyle("prose"),
+          fontWeight: "600",
+          flex: 1,
+          minWidth: 0,
+          textAlign: isLibrary() ? "left" : "center",
+          numberOfLines: 1,
+          textOverflow: "ellipsis",
+        }}
+      >
+        {phoneTitle(activeScene())}
+      </Text>
+      <View
+        style={{
+          minWidth: 40,
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "flex-end",
+          flexShrink: 0,
+        }}
+      >
+        <If when={isLibrary()}>
+          <LibraryScopeChip />
+        </If>
+        <If when={isOpenBitFun()}>
+          <MobileSurface
+            role="glassCapsule"
+            accessibilityRole="button"
+            accessibilityLabel="phone-new-conversation"
+            ripple
+            rippleBorderless
+            onPress={() => {
+              mobileHaptics.impact("light");
+              startNewConversation();
+            }}
+            activeStyle={tactileActiveStyle(mobileSpringProfile().pressScale)}
+            focusVisibleStyle={focusRingStyle()}
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 19,
+              borderCurve: "continuous",
+              alignItems: "center",
+              justifyContent: "center",
+              cursor: "pointer",
+              userSelect: "none",
+              ...mobileSpringTransition("transform, opacity", "control"),
+            }}
+          >
+            <Icon name="edit" size={17} color={palette().text} />
+          </MobileSurface>
+        </If>
+        <If when={!isLibrary() && !isOpenBitFun()}>
+          <MobileSurface
+            role="glassCapsule"
+            accessibilityRole="button"
+            accessibilityLabel="phone-search"
+            ripple
+            rippleBorderless
+            onPress={() => {
+              mobileHaptics.selection();
+              openGlobalSearch();
+            }}
+            activeStyle={tactileActiveStyle(mobileSpringProfile().pressScale)}
+            focusVisibleStyle={focusRingStyle()}
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 19,
+              borderCurve: "continuous",
+              alignItems: "center",
+              justifyContent: "center",
+              cursor: "pointer",
+              userSelect: "none",
+              ...mobileSpringTransition("transform, opacity", "control"),
+            }}
+          >
+            <Icon name="search" size={17} color={palette().text} />
+          </MobileSurface>
+        </If>
+      </View>
+    </MobileSurface>
   );
-}
-
-function PhoneTabs() {
-  const openTab = (scene: SceneId) => {
-    if (auxPaneOpen()) auxPaneOpen.set(false);
-    navigateScene(scene);
-  };
-  const tabs = (): PhoneTab[] => (superAgentUi() ? superAgentTabs() : deviceTabs());
-  // Sessions (the account's device → workspace → session tree) and Library.
-  const deviceTabs = (): PhoneTab[] => [
-    {
-      id: "all-sessions",
-      label: tr("nav.sessions"),
-      icon: SCENE_META["all-sessions"].icon,
-      active: activeScene() === "all-sessions",
-      onPress: () => openTab("all-sessions"),
-    },
-    {
-      id: "library",
-      label: tr("nav.library"),
-      icon: "package",
-      active: activeScene() === "library",
-      onPress: () => openTab("library"),
-    },
-  ];
-  const superAgentTabs = (): PhoneTab[] => [
-    {
-      id: "openbitfun",
-      label: tr("nav.superAgent"),
-      icon: "matrix",
-      active: activeScene() === "openbitfun",
-      onPress: () => openTab("openbitfun"),
-    },
-    {
-      id: "all-sessions",
-      label: tr("nav.sessions"),
-      icon: SCENE_META["all-sessions"].icon,
-      active: activeScene() === "all-sessions",
-      onPress: () => openTab("all-sessions"),
-    },
-    {
-      id: "library",
-      label: tr("nav.library"),
-      icon: "package",
-      active: activeScene() === "library",
-      onPress: () => openTab("library"),
-    },
-  ];
-  return <PhoneTabBar tabs={tabs()} bottomInset={safeArea().bottom} />;
 }
 
 function NavigationDrawer(props: {
@@ -3149,60 +3192,6 @@ function NavigationDrawer(props: {
       </UiTheme.Provider>
     </SurfaceContext.Provider>
   </If>;
-}
-
-/** The phone history drawer slides in from the left and supports swipe and Escape dismissal. */
-function CompactDrawer(props: { open: () => boolean }) {
-  const width = () => Math.min(
-    layout.navDrawerWidth + layout.phoneGutter * 3,
-    Math.max(layout.navMediumWidth, shellWidth() * 0.86),
-  );
-  return <NavigationDrawer open={props.open} width={width} label={tr("nav.history")}
-    panelLabel="phone-history-drawer" dismissLabel="compact-drawer-scrim">
-      <View
-        style={{
-          height: layout.phoneTopBarHeight,
-          flexShrink: 0,
-          paddingHorizontal: space.lg,
-          flexDirection: "row",
-          alignItems: "center",
-          gap: space.xs,
-        }}
-      >
-        <Text style={{ ...textStyle("prose", { color: palette().chromeText }), fontWeight: "600", flex: 1 }}>
-          {tr("nav.history")}
-        </Text>
-        <IconButton
-          icon="search"
-          size="md"
-          surface="chrome"
-          accessibilityLabel="phone-drawer-search"
-          tooltip={tr("nav.search")}
-          onPress={() => {
-            drawerOpen.set(false);
-            openGlobalSearch();
-          }}
-          style={{ width: layout.touchTarget, height: layout.touchTarget }}
-        />
-        <IconButton
-          icon="plus"
-          size="md"
-          surface="chrome"
-          accessibilityLabel="phone-new-conversation"
-          tooltip={tr("sa.newConversation")}
-          onPress={() => {
-            drawerOpen.set(false);
-            startNewConversation();
-          }}
-          style={{ width: layout.touchTarget, height: layout.touchTarget }}
-        />
-      </View>
-      <Scroll smoothWheel style={{ flex: 1, minHeight: 0 }} contentStyle={{ paddingHorizontal: space.sm, paddingBottom: space.lg }}>
-        <If when={showCloudHistory()}>
-          <ConversationHistory onOpen={() => drawerOpen.set(false)} />
-        </If>
-      </Scroll>
-  </NavigationDrawer>;
 }
 
 function OverlaySidebarDrawer(props: { open: () => boolean }) {
@@ -3427,7 +3416,7 @@ function WhiteboardLayer() {
   return (
     <View
       ref={node => root.set(node)}
-      style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, pointerEvents: "box-none" }}
+      style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, zIndex: 3, pointerEvents: "box-none" }}
     >
       <View style={{
         position: "absolute",
@@ -3638,25 +3627,11 @@ function StudioApp() {
     if (anySshModalOpen() && !sshModalsEverOpened()) sshModalsEverOpened.set(true);
   });
 
-  // Set first: routing to the session list reads it (a phone page, else the sidebar).
+  // Set first: routing to the session list reads it (drawer on phone & desktop).
   effect(() => compactLayout.set(compactShell()));
 
-  // wave23-E: a phone opens on its first screen, the session list (the
-  // account's device tree), instead of the desktop's session view; only at
-  // start (a desktop window narrowed later keeps what it shows).
-  let landingDecided = false;
-  effect(() => {
-    const compact = compactShell();
-    // Decided once, when the window first has a width.
-    if (landingDecided || shellWidth() <= 0) return;
-    landingDecided = true;
-    if (!compact || superAgentUi()) return;
-    untracked(() => {
-      const history = navHistory();
-      if (history.length !== 1 || history[0] !== landingScene() || activeScene() !== landingScene()) return;
-      resetNavigation("all-sessions");
-    });
-  });
+  // Escape closes the ChatGPT-style mobile navigation drawer.
+  effect(() => (compactShell() && drawerOpen() ? registerEscapeDismiss(() => drawerOpen.set(false)) : undefined));
 
   // Entering a compact layout folds the sidebar away; picking a scene there closes it again.
   let wasOverlay = false;
@@ -3693,9 +3668,11 @@ function StudioApp() {
       swapDir = -1;
       return -1;
     }
-    const tabs = untracked(phoneTabScenes);
-    const prevIdx = tabs.indexOf(prev as SceneId);
-    const nextIdx = tabs.indexOf(current as SceneId);
+    const mobileOrder: SceneId[] = superAgentUi()
+      ? ["sessions", "openbitfun", "all-sessions", "library", "settings"]
+      : ["sessions", "all-sessions", "library", "settings"];
+    const prevIdx = mobileOrder.indexOf(prev as SceneId);
+    const nextIdx = mobileOrder.indexOf(current as SceneId);
     if (prevIdx >= 0 && nextIdx >= 0 && prevIdx !== nextIdx) {
       swapDir = nextIdx > prevIdx ? 1 : -1;
       return swapDir;
@@ -3713,6 +3690,36 @@ function StudioApp() {
       untracked(() => auxPaneOpen.set(false));
     }
     lastScene = scene;
+  });
+
+  const phoneDrawerWidth = computed(() => {
+    const width = shellWidth();
+    if (width <= 0) return 300;
+    return Math.min(316, Math.max(264, Math.round(width * 0.84)));
+  });
+
+  const edgeOpenResponder = PanResponder.create({
+    onStartShouldSetPanResponder: () => false,
+    onMoveShouldSetPanResponder: (_event, gesture) =>
+      compactShell() && !drawerOpen() && !auxPaneOpen() && gesture.dx > 18 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.4,
+    onPanResponderRelease: (_event, gesture) => {
+      if (gesture.dx > 36 || gesture.vx > 0.45) {
+        mobileHaptics.selection();
+        drawerOpen.set(true);
+      }
+    },
+  });
+
+  const scrimCloseResponder = PanResponder.create({
+    onStartShouldSetPanResponder: () => false,
+    onMoveShouldSetPanResponder: (_event, gesture) =>
+      compactShell() && drawerOpen() && gesture.dx < -16 && Math.abs(gesture.dx) > Math.abs(gesture.dy),
+    onPanResponderRelease: (_event, gesture) => {
+      if (gesture.dx < -32 || gesture.vx < -0.45) {
+        mobileHaptics.selection();
+        drawerOpen.set(false);
+      }
+    },
   });
 
   let auxDragHeight: number | null = null;
@@ -3798,13 +3805,46 @@ function StudioApp() {
         </SurfaceContext.Provider>
       </If>
 
+      {/* ChatGPT-style Mobile Left Drawer sitting underneath the pushed canvas */}
+      <If when={compactShell() && drawerOpen()}>
+        <View
+          style={{
+            position: "absolute",
+            left: 0,
+            top: 0,
+            bottom: 0,
+            zIndex: 0,
+          }}
+        >
+          <MobileNavDrawer
+            width={phoneDrawerWidth()}
+            onClose={() => drawerOpen.set(false)}
+            accountAvatar={<AccountAvatar size={32} />}
+            cloudHistory={showCloudHistory() ? <ConversationHistory onOpen={() => drawerOpen.set(false)} /> : undefined}
+          />
+        </View>
+      </If>
+
+      <View
+        style={{
+          flex: 1,
+          minWidth: 0,
+          minHeight: 0,
+          position: "relative",
+          zIndex: 1,
+          flexDirection: "row",
+          transform: compactShell() && drawerOpen() ? [{ translateX: phoneDrawerWidth() }] : undefined,
+          ...(compactShell() ? mobileSpringTransition("transform", "drawer") : {}),
+        }}
+      >
       <WorkbenchCanvas
         testID="shell-canvas"
         floating={floatingCanvas()} joinsSidebar={joinedWindowsCanvas()}
         insetTop={canvasTopInset()} insetOutside={canvasEdgeInset()} insetLeading={canvasLeftInset()}
         paddingLeft={compactShell() ? safeArea().left : 0} paddingRight={compactShell() ? safeArea().right : 0}
-        paddingBottom={platform.os === "ios" && compactShell() && activeScene() === "sessions" ? keyboardFrame().height : 0}
-        radius={layout.canvasRadius} fill={palette().canvas} border={palette().borderSubtle} shadow={palette().shadowSceneEdge}
+        paddingBottom={compactShell() ? keyboardFrame().height : 0}
+        radius={layout.canvasRadius} fill={palette().canvas} border={palette().borderSubtle}
+        shadow={compactShell() && drawerOpen() ? elevationShadow(2) : palette().shadowSceneEdge}
       >
         <If
           when={!compactShell()}
@@ -3821,7 +3861,7 @@ function StudioApp() {
           </If>
         </If>
 
-        <PhoneEdgeBackGesture enabled={compactShell()}>
+        <MobileEdgeBackGesture enabled={compactShell()}>
           {/* Keep the pane's z-order local. BrowserPageLayer is drawn above the canvas. */}
           <View style={{
             flex: 1, minWidth: 0, minHeight: 0, position: "relative",
@@ -3860,16 +3900,16 @@ function StudioApp() {
               </SplitViewSurface>
             </If>
 
-            <If when={auxPaneOpen() && auxPaneSide() !== "bottom" && !auxFillsScene() && !auxAsSheet()}>
+            <If when={!compactShell() && auxPaneOpen() && auxPaneSide() !== "bottom" && !auxFillsScene() && !auxAsSheet()}>
               <SideAuxPane />
             </If>
 
-            <If when={auxPaneOpen() && auxFillsScene()}>
+            <If when={!compactShell() && auxPaneOpen() && auxFillsScene()}>
               <AuxPane captionInset={canvasCaptionInset} />
             </If>
           </View>
 
-          <If when={auxPaneOpen() && auxPaneSide() === "bottom" && !auxFillsScene()}>
+          <If when={!compactShell() && auxPaneOpen() && auxPaneSide() === "bottom" && !auxFillsScene()}>
             {() => {
               const enter = dockedPaneEnterMotion("bottom");
               return (
@@ -3924,26 +3964,77 @@ function StudioApp() {
               />
             )}
           </If>
-        </PhoneEdgeBackGesture>
-        <If when={compactShell() && phoneTabScenes().includes(activeScene())}>
-          <PhoneTabs />
+        </MobileEdgeBackGesture>
+
+        {/* Left-edge swipe-right strip to open the ChatGPT-style mobile drawer when at root */}
+        <If when={compactShell() && !drawerOpen() && !auxPaneOpen() && !canGoBack()}>
+          <View
+            {...edgeOpenResponder.panHandlers}
+            style={{
+              position: "absolute",
+              left: 0,
+              top: layout.phoneTopBarHeight + safeArea().top,
+              bottom: 84,
+              width: 20,
+              zIndex: 3,
+            }}
+          />
+        </If>
+
+        {/* Dimmed interactive scrim over the pushed canvas while mobile drawer is open */}
+        <If when={compactShell() && drawerOpen()}>
+          <View
+            role="button"
+            accessibilityLabel="mobile-drawer-scrim"
+            onPress={() => {
+              mobileHaptics.selection();
+              drawerOpen.set(false);
+            }}
+            {...scrimCloseResponder.panHandlers}
+            style={{
+              position: "absolute",
+              left: 0,
+              top: 0,
+              right: 0,
+              bottom: 0,
+              zIndex: 10,
+              backgroundColor: palette().scrimBg,
+            }}
+          />
         </If>
       </WorkbenchCanvas>
+      </View>
 
       <If when={auxAsSheet()}>
         <AuxPaneSheet />
+      </If>
+      <If when={compactShell()}>
+        <MobileInTreeSheet
+          open={auxPaneOpen}
+          detent={mobileAuxDetent}
+          onDetentChange={mobileAuxDetent.set}
+          onClose={() => {
+            mobileHaptics.selection();
+            toggleAuxPane();
+          }}
+          accessibilityLabel="aux-pane-sheet"
+        >
+          <AuxPane />
+        </MobileInTreeSheet>
       </If>
       {/* Embedded browser pages sit at shell root above both the canvas and AuxPaneSheet,
           so native WebViews stay visible in docked, full-width, and sheet inspectors alike. */}
       <If when={!controllerPort()}><WhiteboardRenderer /></If>
       <BrowserPageLayer
-        overlayOccluded={Boolean((overlayNav() && drawerOpen()) || (compactShell() && drawerOpen() && superAgentUi()))}
+        overlayOccluded={Boolean((overlayNav() && drawerOpen()) || (compactShell() && drawerOpen()))}
       />
       <If when={auxPaneOpen() && auxPaneTab() === "whiteboard"}>
         <WhiteboardLayer />
       </If>
-      <CompactDrawer open={() => compactShell() && drawerOpen() && superAgentUi()} />
       <OverlaySidebarDrawer open={() => overlayNav() && drawerOpen()} />
+      <If when={compactShell()}>
+        <MobileContextSheet />
+      </If>
       <If when={showCaptionDivider()}>
         <View
           testID="window-caption-divider"

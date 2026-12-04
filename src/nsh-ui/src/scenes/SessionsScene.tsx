@@ -7,7 +7,7 @@
 
 import { PopupOverlay, PopupPresence, usePopupOpen, usePopupProgress } from "../ui/popupPresence";
 import { Buffer } from "buffer";
-import { Animated, batch, Canvas, cleanup, Clipboard, computed, createAnimatedValue, effect, Image, keymap, List, openUrl, Scroll, signal, Text, untracked, View, windowSize } from "nsh";
+import { Animated, batch, Canvas, cleanup, Clipboard, computed, createAnimatedValue, effect, Image, keyboardFrame, keymap, List, openUrl, platform, safeArea, Scroll, signal, Text, untracked, View, windowSize } from "nsh";
 import type {
   Align,
   Bounds,
@@ -104,7 +104,7 @@ import {
   subscribeContextUsage,
 } from "../composerStatusStore";
 import { permissionMode, permissionModeControl } from "../permissionPolicyStore";
-import { newSessionHere } from "../deviceTree";
+import { deviceTree, newSessionHere, openSessionRow } from "../deviceTree";
 import {
   activeMiniAppChat,
   compactChatMode,
@@ -223,7 +223,15 @@ import { activeConversationId } from "../superagentStore";
 import { AskUser } from "../ui/AskUser";
 import { QuestionOutcomeCard } from "../ui/QuestionOutcomeCard";
 import { PromptAttention, ReviewNotesBar, type AttentionDevice } from "../ui/attention";
-import { DeviceBadge, deviceException, stateColor } from "../ui/fleet";
+import { DeviceBadge, StateMark, deviceException, stateColor } from "../ui/fleet";
+import { MobileSheet } from "../mobile/MobileSheet";
+import { MobileSurface } from "../mobile/MobileSurface";
+import {
+  mobileAndroidRipple,
+  mobileSpringProfile,
+  mobileSpringTransition,
+} from "../mobile/mobilePlatform";
+import { mobileContextSheetOpen, mobileHaptics, mobileNeedsAttentionSessions } from "../mobile/mobileState";
 import {
   loadQuestionMailbox,
   pauseQuestionCountdown,
@@ -390,6 +398,7 @@ import {
   deleteSessionRow,
   deviceContext,
   focusPane,
+  drawerOpen,
   focusedPane,
   forkActiveSession,
   hasEarlierTurns,
@@ -505,7 +514,7 @@ import { filterModelPickerCatalog, findModelPickerMatches, modelPickerCatalog, m
 import { composerReferenceDisplayText, mergeSessionReferences, sessionReferenceKey, type SessionReferenceCandidate,
   type SessionReferenceDraft } from "../sessionReferences";
 import { openImageLightboxFromRef } from "../ui/ImageLightbox";
-import { AssistantAvatar } from "../ui/studio";
+import { AssistantAvatar, OpenBitFunLogoMark } from "../ui/studio";
 import { boardOwnerForPane, requestedBoardReview, openSessionDiagram, openSessionReview, openSessionWhiteboard, chatBoardReview } from "../sessionWhiteboard";
 import { MERMAID_MARKDOWN_EXTENSIONS, renderMarkdownDiagram } from "../ui/markdownEditor";
 import { externalSessionSourceLabel } from "../externalSession";
@@ -915,6 +924,9 @@ function closePickers(except?: "model" | "agent" | "actions"): void {
 
 /** Shared surface of the anchored composer & thread menus (the overlays menu surface). */
 function overlayPopoverStyle(maxWidth: number): ViewStyle {
+  if (compactLayout()) {
+    return { width: "100%", flexDirection: "column", backgroundColor: "transparent" };
+  }
   return { ...menuSurfaceStyle(), ...popoverWidth(maxWidth) };
 }
 
@@ -1894,12 +1906,34 @@ function ThreadMenuTrigger() {
           />
         }
       >
-        <TouchTargetButton
-          icon="more"
-          tone={threadMenuOpen() ? "active" : "ghost"}
+        <View
+          role="button"
           accessibilityLabel="thread-actions-trigger"
-          onPress={toggleThreadMenu}
-        />
+          android={{ ripple: mobileAndroidRipple({ borderless: true }) }}
+          onPress={() => {
+            mobileHaptics.selection();
+            toggleThreadMenu();
+          }}
+          activeStyle={tactileActiveStyle(0.92)}
+          focusVisibleStyle={focusRingStyle()}
+          style={{
+            width: 44,
+            height: 44,
+            borderRadius: 22,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: threadMenuOpen() ? palette().accentSoft : "transparent",
+            cursor: "pointer",
+            userSelect: "none",
+            ...mobileSpringTransition("transform, background-color", "control"),
+          }}
+        >
+          <Icon
+            name="more"
+            size={17}
+            color={threadMenuOpen() ? palette().accent : palette().text}
+          />
+        </View>
       </If>
     </View>
   );
@@ -2146,62 +2180,229 @@ function ConversationHeader(props: { paneToRight: () => boolean; auxPaneHosted?:
         <View
           testID="session-header"
           style={{
-            height: layout.phoneTopBarHeight,
-            paddingHorizontal: glass ? space.sm : space.xs,
+            position: "relative",
+            height: 54,
+            paddingHorizontal: space.md,
+            paddingTop: space.xs,
             flexDirection: "row",
             alignItems: "center",
-            gap: glass ? space.sm : space.xs,
-            backgroundColor: palette().canvas,
+            justifyContent: "space-between",
+            backgroundColor: "transparent",
+            pointerEvents: "box-none",
           }}
         >
-          <TouchTargetButton
-            icon="chevron-left"
-            tone="ghost"
-            glass={glass}
-            accessibilityLabel="session-back"
-            onPress={() => navigateScene("all-sessions")}
-          />
-          <View style={{ flex: 1, minWidth: 0, gap: space.hair }}>
-            <ConversationTitle testID="session-title" lineHeight={textLineHeight(15, 20 / 15)}>{headerTitle()}</ConversationTitle>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}>
-              <If when={sessionDeviceLabel()}>
+          {/* Left: Floating Liquid Glass / M3 / ArkUI circular drawer island */}
+          <View style={{ position: "relative", flexShrink: 0, zIndex: 2 }}>
+            <MobileSurface
+              role="glassCapsule"
+              accessibilityRole="button"
+              accessibilityLabel="phone-drawer-toggle"
+              ripple
+              rippleBorderless
+              onPress={() => {
+                mobileHaptics.selection();
+                drawerOpen.set(true);
+              }}
+              activeStyle={tactileActiveStyle(mobileSpringProfile().pressScale)}
+              focusVisibleStyle={focusRingStyle()}
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: 22,
+                borderCurve: "continuous",
+                alignItems: "center",
+                justifyContent: "center",
+                cursor: "pointer",
+                userSelect: "none",
+                ...mobileSpringTransition("transform, opacity", "control"),
+              }}
+            >
+              <Icon name="menu" size={18} color={palette().text} />
+            </MobileSurface>
+            <If
+              when={mobileNeedsAttentionSessions().some(
+                entry => entry.session.sessionId !== activeSessionId() || entry.device.deviceId !== activeSessionDevice(),
+              )}
+            >
+              <View
+                style={{
+                  position: "absolute",
+                  top: 8,
+                  right: 8,
+                  width: 8,
+                  height: 8,
+                  borderRadius: 4,
+                  backgroundColor: palette().warning,
+                  pointerEvents: "none",
+                }}
+              />
+            </If>
+          </View>
+
+          {/* Center: Truly centered floating Context / Workspace glass capsule */}
+          <View
+            style={{
+              position: "absolute",
+              left: 108,
+              right: 108,
+              top: space.xs,
+              bottom: 0,
+              alignItems: "center",
+              justifyContent: "center",
+              pointerEvents: "box-none",
+            }}
+          >
+            <MobileSurface
+              role="glassCapsule"
+              accessibilityRole="button"
+              accessibilityLabel="mobile-context-pill"
+              ripple
+              onPress={() => {
+                mobileHaptics.selection();
+                mobileContextSheetOpen.set(true);
+              }}
+              activeStyle={tactileActiveStyle(mobileSpringProfile().pressScale)}
+              focusVisibleStyle={focusRingStyle()}
+              style={{
+                maxWidth: "100%",
+                minHeight: 44,
+                paddingHorizontal: space.md,
+                paddingVertical: 4,
+                borderRadius: 22,
+                borderCurve: "continuous",
+                flexDirection: "column",
+                alignItems: "center",
+                justifyContent: "center",
+                cursor: "pointer",
+                userSelect: "none",
+                ...mobileSpringTransition("transform, opacity", "control"),
+              }}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs, maxWidth: "100%" }}>
+                <Text
+                  testID="session-title"
+                  style={{
+                    color: palette().text,
+                    fontSize: textSize(15),
+                    lineHeight: textLineHeight(15, 1.25),
+                    fontWeight: "600",
+                    flexShrink: 1,
+                    minWidth: 0,
+                    numberOfLines: 1,
+                    textOverflow: "ellipsis",
+                  }}
+                >
+                  {(() => {
+                    const title = headerTitle();
+                    const isGenericNew = !title
+                      || title === tr("sessions.newConversation")
+                      || title === tr("nav.newSession");
+                    return isGenericNew ? (sessionWorkspaceName() || tr("product.name")) : title;
+                  })()}
+                </Text>
+                <Icon name="chevron-down" size={13} color={palette().textMuted} />
+              </View>
+              <If when={deviceTree().length > 1 ? sessionDeviceLabel() : null}>
                 {device => (
-                  <DeviceBadge name={device().name} kind={device().kind} exception={device().exception} />
+                  <Text
+                    style={{
+                      color: device().exception ? palette().warning : palette().textMuted,
+                      fontSize: textSize(11),
+                      lineHeight: textLineHeight(11, 1.15),
+                      fontWeight: "400",
+                      maxWidth: 160,
+                      numberOfLines: 1,
+                      textOverflow: "ellipsis",
+                    }}
+                  >
+                    {device().name}
+                  </Text>
                 )}
               </If>
-              <If when={Boolean(sessionImportedSource())}>
-                <Badge label={externalSessionSourceLabel(sessionImportedSource())} size="xs"
-                  accessibilityLabel={tr("session.importedSource", { source: externalSessionSourceLabel(sessionImportedSource()) })} />
-              </If>
-            </View>
+            </MobileSurface>
           </View>
-          <BackgroundCommandsButton />
-          <View style={{
-            flexDirection: "row",
-            alignItems: "center",
-            flexShrink: 0,
-            ...(glass ? {
-              ...phoneGlassStyle,
-              borderRadius: radii.pill,
-              boxShadow: palette().shadowComposer,
-            } : {}),
-          }}>
-            <TouchTargetButton
-              icon="panel-right"
-              tone={auxPaneOpen() ? "active" : "ghost"}
-              testID="session-tools-toggle"
-              accessibilityLabel={toolsLabel()}
-              expanded={auxPaneOpen()}
-              onPress={toggleAuxPane}
-            />
-            <If when={activeSession()}>
-              <ThreadMenuTrigger />
-            </If>
+
+          {/* Right: Unified grouped floating glass island (iOS 26 HIG trailing control group) */}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs, flexShrink: 0, zIndex: 2 }}>
+            <BackgroundCommandsButton />
+            <MobileSurface
+              role="glassCapsule"
+              style={{
+                height: 44,
+                borderRadius: 22,
+                borderCurve: "continuous",
+                flexDirection: "row",
+                alignItems: "center",
+              }}
+            >
+              <View
+                role="button"
+                testID="session-tools-toggle"
+                accessibilityLabel={toolsLabel()}
+                accessibilityState={{ expanded: auxPaneOpen() }}
+                android={{ ripple: mobileAndroidRipple({ borderless: true }) }}
+                onPress={() => {
+                  mobileHaptics.selection();
+                  toggleAuxPane();
+                }}
+                activeStyle={tactileActiveStyle(0.92)}
+                focusVisibleStyle={focusRingStyle()}
+                style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 22,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: auxPaneOpen() ? palette().accentSoft : "transparent",
+                  cursor: "pointer",
+                  userSelect: "none",
+                  ...mobileSpringTransition("transform, background-color", "control"),
+                }}
+              >
+                <Icon
+                  name="panel-right"
+                  size={17}
+                  color={auxPaneOpen() ? palette().accent : palette().text}
+                />
+              </View>
+              <If
+                when={activeSession()}
+                else={
+                  <View
+                    role="button"
+                    accessibilityLabel="phone-new-chat"
+                    android={{ ripple: mobileAndroidRipple({ borderless: true }) }}
+                    onPress={() => {
+                      mobileHaptics.impact("light");
+                      const wsId = activeWorkspaceId();
+                      if (wsId) void newSessionHere(wsId, activeSessionDevice());
+                      else mobileContextSheetOpen.set(true);
+                    }}
+                    activeStyle={tactileActiveStyle(0.92)}
+                    focusVisibleStyle={focusRingStyle()}
+                    style={{
+                      width: 44,
+                      height: 44,
+                      borderRadius: 22,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      cursor: "pointer",
+                      userSelect: "none",
+                      ...mobileSpringTransition("transform", "control"),
+                    }}
+                  >
+                    <Icon name="edit" size={17} color={palette().text} />
+                  </View>
+                }
+              >
+                <ThreadMenuTrigger />
+              </If>
+            </MobileSurface>
           </View>
         </View>
       </If>
 
-      {/* Anchored Thread Actions Dropdown Overlay */}
+      {/* Anchored Thread Actions Dropdown Overlay (automatically renders as native actionSheet / MobileSheet on phone) */}
       <DropdownMenu
         open={threadMenuOpen() && threadMenuItems().length > 0}
         anchor={threadMenuAnchor()}
@@ -4046,7 +4247,7 @@ function SessionEmptyFrame(props: {
         flexGrow: 1,
         justifyContent: "center",
         alignItems: "center",
-        paddingVertical: space.x3l,
+        paddingVertical: compactLayout() ? space.xl : space.x3l,
         paddingHorizontal: contentWidth() ? 0 : space.lg,
         width: contentWidth() ?? "100%",
         maxWidth: props.maxWidth ?? 560,
@@ -4074,26 +4275,180 @@ function WelcomeStudio(props: {
   const greeting = () => tr(hour >= 5 && hour < 12 ? "welcome.assistant.morning"
     : hour >= 12 && hour < 18 ? "welcome.assistant.afternoon"
       : hour >= 18 && hour < 23 ? "welcome.assistant.evening" : "welcome.assistant.night");
+  const starters = () => [
+    { id: "arch", icon: "layers" as IconName, title: tr("sessions.starterArchTitle"), prompt: tr("sessions.starterArchPrompt") },
+    { id: "git", icon: "git-branch" as IconName, title: tr("sessions.starterGitTitle"), prompt: tr("sessions.starterGitPrompt") },
+    { id: "feature", icon: "sparkles" as IconName, title: tr("sessions.starterFeatureTitle"), prompt: tr("sessions.starterFeaturePrompt") },
+    { id: "routine", icon: "clock" as IconName, title: tr("sessions.starterRoutineTitle"), prompt: tr("sessions.starterRoutinePrompt") },
+  ];
+  const pendingAttention = () => mobileNeedsAttentionSessions()[0] ?? null;
   return (
     <SessionEmptyFrame
       testID={props.testID ?? "session-welcome"}
       width={props.width}
       maxWidth={showAssistant() ? 640 : 520}
     >
-      <ConversationGreeting
-        title={props.loading ? tr("common.loading") : showAssistant() ? greeting() : tr("sessions.welcomeTitle")}
-        loading={props.loading}
-        narrow={narrow()}
-        avatar={showAssistant() ? <AssistantAvatar size={narrow() ? 40 : 56} /> : undefined}
-        markColor={palette().text}
-        titleTestID={props.greetingTestID ?? "assistant-welcome-greeting"}
-        titleStyle={showAssistant() ? textStyle("welcome") : {
-          color: props.loading ? palette().textMuted : palette().text,
-          fontSize: textSize(narrow() ? 18 : 22),
-          lineHeight: textLineHeight(narrow() ? 18 : 22, 1.28),
-          letterSpacing: textTracking(narrow() ? 18 : 22),
-        }}
-      />
+      <If
+        when={compactLayout()}
+        else={
+          <ConversationGreeting
+            title={props.loading ? tr("common.loading") : showAssistant() ? greeting() : tr("sessions.welcomeTitle")}
+            loading={props.loading}
+            narrow={narrow()}
+            avatar={showAssistant() ? <AssistantAvatar size={narrow() ? 40 : 56} /> : undefined}
+            markColor={palette().text}
+            titleTestID={props.greetingTestID ?? "assistant-welcome-greeting"}
+            titleStyle={showAssistant() ? textStyle("welcome") : {
+              color: props.loading ? palette().textMuted : palette().text,
+              fontSize: textSize(narrow() ? 18 : 22),
+              lineHeight: textLineHeight(narrow() ? 18 : 22, 1.28),
+              letterSpacing: textTracking(narrow() ? 18 : 22),
+            }}
+          />
+        }
+      >
+        <View style={{ alignItems: "center", gap: space.lg, width: "100%" }}>
+          <If when={pendingAttention()}>
+            {entry => (
+              <View
+                role="button"
+                accessibilityLabel="welcome-needs-attention"
+                onPress={() => {
+                  mobileHaptics.impact("light");
+                  openSessionRow(entry().session.sessionId, entry().device.deviceId, entry().workspace.workspaceId);
+                }}
+                activeStyle={tactileActiveStyle(0.97)}
+                focusVisibleStyle={focusRingStyle()}
+                style={{
+                  paddingHorizontal: space.md,
+                  paddingVertical: space.chip,
+                  borderRadius: radii.pill,
+                  borderWidth: 1,
+                  borderColor: palette().warningBorder,
+                  backgroundColor: palette().warningSoft,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: space.sm,
+                  maxWidth: "100%",
+                  cursor: "pointer",
+                  ...pressTransition(MOTION_DURATION.fast),
+                }}
+              >
+                <StateMark state="needs_you" size={12} />
+                <Text
+                  style={{
+                    ...textStyle("caption", { color: palette().warning }),
+                    fontWeight: "500",
+                    flexShrink: 1,
+                    minWidth: 0,
+                    numberOfLines: 1,
+                    textOverflow: "ellipsis",
+                  }}
+                >
+                  {`${tr("state.needsYou")} · ${entry().session.title}`}
+                </Text>
+                <Icon name="chevron-right" size={12} color={palette().warning} />
+              </View>
+            )}
+          </If>
+
+          <View
+            style={{
+              width: 48,
+              height: 48,
+              borderRadius: radii.lg,
+              borderCurve: "continuous",
+              borderWidth: 1,
+              borderColor: palette().borderSubtle,
+              backgroundColor: palette().surfaceSubtle,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <OpenBitFunLogoMark size={26} color={palette().text} />
+          </View>
+
+          <View style={{ alignItems: "center", gap: space.xs }}>
+            <Text
+              style={{
+                color: props.loading ? palette().textMuted : palette().text,
+                fontSize: textSize(22),
+                lineHeight: textLineHeight(22, 1.28),
+                fontWeight: "600",
+                letterSpacing: textTracking(22),
+                textAlign: "center",
+              }}
+            >
+              {tr(props.loading ? "common.loading" : "sessions.welcomeTitle")}
+            </Text>
+            <If when={sessionDeviceLabel()}>
+              {device => (
+                <DeviceBadge
+                  name={sessionWorkspaceName() ? `${sessionWorkspaceName()} · ${device().name}` : device().name}
+                  kind={device().kind}
+                  exception={device().exception}
+                  maxWidth={260}
+                />
+              )}
+            </If>
+          </View>
+
+          <If when={!props.loading}>
+            <View
+              style={{
+                width: "100%",
+                flexDirection: "row",
+                flexWrap: "wrap",
+                justifyContent: "center",
+                gap: space.sm,
+                paddingTop: space.sm,
+              }}
+            >
+              <Each of={starters()} key={item => item.id}>
+                {item => (
+                  <View
+                    role="button"
+                    accessibilityLabel={`mobile-starter-${item().id}`}
+                    onPress={() => {
+                      mobileHaptics.selection();
+                      composerText.set(item().prompt);
+                      composerInputRef?.focus();
+                    }}
+                    activeStyle={tactileActiveStyle(0.97)}
+                    focusVisibleStyle={focusRingStyle()}
+                    style={{
+                      minHeight: 38,
+                      paddingHorizontal: space.md,
+                      paddingVertical: space.xs,
+                      borderRadius: 19,
+                      borderCurve: "continuous",
+                      borderWidth: 1,
+                      borderColor: palette().borderSubtle,
+                      backgroundColor: palette().panelRaised,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: space.chip,
+                      cursor: "pointer",
+                      userSelect: "none",
+                      ...pressTransition(MOTION_DURATION.fast),
+                    }}
+                  >
+                    <Icon name={item().icon} size={14} color={palette().accent} />
+                    <Text
+                      style={{
+                        ...textStyle("label", { color: palette().textSecondary }),
+                        numberOfLines: 1,
+                      }}
+                    >
+                      {item().title}
+                    </Text>
+                  </View>
+                )}
+              </Each>
+            </View>
+          </If>
+        </View>
+      </If>
     </SessionEmptyFrame>
   );
 }
@@ -4108,10 +4463,15 @@ function ConversationWelcome(props: {
   const width = signal(0);
   return <Scroll
     smoothWheel
+    keyboardDismissMode={compactLayout() ? "interactive" : undefined}
     wheelLineHeight={CONVERSATION_WHEEL_LINE_HEIGHT}
     onLayout={event => width.set(event.bounds.size.width)}
     style={{ flex: 1, minHeight: 0 }}
-    contentStyle={{ flexGrow: 1, paddingTop: space.xl, paddingBottom: space.x3l }}
+    contentStyle={{
+      flexGrow: 1,
+      paddingTop: compactLayout() ? 60 + space.sm : space.xl,
+      paddingBottom: space.x3l,
+    }}
   >
     <WelcomeStudio
       loading={props.loading}
@@ -5211,6 +5571,7 @@ function SessionTranscriptList(props: SessionTranscriptListProps) {
                 }
               }}
               smoothWheel
+              keyboardDismissMode={compactLayout() ? "interactive" : undefined}
               wheelLineHeight={CONVERSATION_WHEEL_LINE_HEIGHT}
               scrollEventThrottle={16}
               viewabilityConfig={{ minimumViewTime: 80 }}
@@ -5246,7 +5607,7 @@ function SessionTranscriptList(props: SessionTranscriptListProps) {
               }}
               contentStyle={{
                 paddingHorizontal: props.paddingHorizontal ? props.paddingHorizontal() : paneColumnPadX(activeSnapshot().railRows.length >= 2),
-                paddingTop: space.xl - TRANSCRIPT_TURN_GAP,
+                paddingTop: compactLayout() ? 60 + space.sm : space.xl - TRANSCRIPT_TURN_GAP,
                 paddingBottom: space.x3l + space.md,
                 gap: 0,
               }}
@@ -6679,15 +7040,24 @@ function PermissionModeSurface(props: { placement: Placement; align: "start" | "
     <View
       testID="permission-mode-surface"
       accessibilityLabel={`permission-mode-popover-${props.align}`}
-      style={[
-        overlayPopoverStyle(296),
-        {
-          padding: POPOVER_PADDING,
-          gap: POPOVER_ROW_GAP,
-          transformOrigin: popoverOrigin(props.placement, props.align),
-        },
-        motion.style,
-      ]}
+      style={
+        compactLayout()
+          ? {
+              width: "100%",
+              paddingHorizontal: space.md,
+              paddingBottom: space.md,
+              gap: POPOVER_ROW_GAP,
+            }
+          : [
+              overlayPopoverStyle(296),
+              {
+                padding: POPOVER_PADDING,
+                gap: POPOVER_ROW_GAP,
+                transformOrigin: popoverOrigin(props.placement, props.align),
+              },
+              motion.style,
+            ]
+      }
     >
       <View
         onMouseLeave={() => hoveredKey.set(null)}
@@ -7064,13 +7434,33 @@ function composerPlusItems(compact: boolean): DropdownMenuItem[] {
       }),
     });
   }
-  if (compact) {
+  if (compact || compactLayout()) {
+    if (compactLayout()) {
+      items.push({
+        id: "model",
+        icon: "sparkles",
+        label: tr("sessions.modelLabel", { name: activeModelLabel() }),
+        separator: true,
+        accessibilityLabel: "bot-capsule-trigger",
+        onSelect: fromPlus(() => {
+          modelPickerTarget.set({
+            kind: "session",
+            sessionId: activeSessionId(),
+            deviceId: activeSessionDevice(),
+            workspaceId: activeWorkspaceId(),
+          });
+          modelPickerAnchor.set(composerPlusAnchor());
+          closePickers("model");
+          modelPickerOpen.set(true);
+        }),
+      });
+    }
     const agentLocked = agentPickerLocked();
     items.push({
       id: "agent",
       icon: agentModeIcon(agentTypeOf(activeSessionId())),
       label: tr("sessions.agentLabel", { name: agentLabel(agentTypeOf(activeSessionId())) }),
-      separator: true,
+      separator: !compactLayout(),
       disabled: agentLocked,
       accessibilityLabel: "agent-picker",
       onSelect: agentLocked
@@ -7081,6 +7471,23 @@ function composerPlusItems(compact: boolean): DropdownMenuItem[] {
             agentPickerOpen.set(true);
           }),
     });
+    if (compactLayout()) {
+      const mode = effectivePermissionMode(activeSessionId());
+      items.push({
+        id: "permissions",
+        icon: mode === "full_access" ? "unlock" : "shield",
+        label: tr("chat.permissionMode.tooltip"),
+        trailingHint: permissionModeLabel(mode),
+        accessibilityLabel: "permission-mode-pill",
+        onSelect: fromPlus(() => {
+          permissionModeTarget.set(null);
+          permissionPillAnchor.set(composerPlusAnchor());
+          permissionModeAlign.set("start");
+          closePickers();
+          permissionModePickerOpen.set(true);
+        }),
+      });
+    }
     const usage = activeContextUsage();
     if (usage) {
       items.push({
@@ -7488,7 +7895,11 @@ function ComposerDockLayout(props: {
       style={{
         paddingHorizontal: props.padX ? props.padX() : sessionsPadX(),
         paddingTop: space.chip,
-        paddingBottom: props.bottomInset ?? space.lg,
+        paddingBottom: compactLayout()
+          ? keyboardFrame().height > 0
+            ? space.sm
+            : Math.max(space.md, safeArea().bottom)
+          : (props.bottomInset ?? space.lg),
         gap: space.chip,
       }}
     >
@@ -7528,7 +7939,7 @@ function ComposerSubmitAction(props: {
   const icon = () => showStop() ? "stop" : "arrow-up";
   const label = () => showStop() ? props.stopLabel ?? "Stop" : props.sendLabel ?? "Send";
   const activate = () => {
-    if (useTouch()) Haptics.impact("light");
+    if (useTouch()) mobileHaptics.impact("light");
     if (showStop()) props.onStop();
     else props.onSend();
   };
@@ -7539,12 +7950,12 @@ function ComposerSubmitAction(props: {
       duration={140}
       style={{ flexShrink: 0, ...(useTouch() ? {} : { marginLeft: space.chip }) }}
     >
-      <If when={useTouch()} else={
+      <If when={useTouch() && !compactLayout()} else={
         <IconCircleButton
           icon={icon()}
           variant={disabled() ? "subtle" : "primary"}
-          size={chatComposerMetrics.controlHeight}
-          iconSize={chatComposerMetrics.actionIconSize}
+          size={compactLayout() ? 32 : chatComposerMetrics.controlHeight}
+          iconSize={compactLayout() ? 16 : chatComposerMetrics.actionIconSize}
           accessibilityLabel={label()}
           tooltip={tr(showStop() ? "sessions.stopTurn" : "sessions.sendMessage")}
           disabled={disabled()}
@@ -7745,6 +8156,54 @@ function SessionComposer(props: SessionComposerProps) {
           cardRef={props.cardRef}
           dragging={localDrag()}
           compact={false}
+          pill={compactLayout()}
+          leadingExternal={
+            compactLayout() ? (
+              <MobileSurface
+                role="glassCapsule"
+                iosBackdropMaterial="thin"
+                androidElevation={3}
+                ripple
+                rippleBorderless
+                viewRef={el => {
+                  localPlusAnchor.set(el);
+                  props.onPlusAnchorEl?.(el);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={props.plusAccessibilityLabel}
+                onPress={() => {
+                  mobileHaptics.selection();
+                  togglePlus();
+                }}
+                activeStyle={tactileActiveStyle(mobileSpringProfile().pressScale)}
+                focusVisibleStyle={focusRingStyle()}
+                style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 22,
+                  borderCurve: "continuous",
+                  ...(localPlusOpen()
+                    ? {
+                        borderWidth: 1,
+                        borderColor: palette().accentBorder,
+                        backgroundColor: palette().accentSoft,
+                      }
+                    : {}),
+                  alignItems: "center",
+                  justifyContent: "center",
+                  cursor: "pointer",
+                  userSelect: "none",
+                  ...mobileSpringTransition("transform, opacity", "control"),
+                }}
+              >
+                <Icon
+                  name="plus"
+                  size={18}
+                  color={localPlusOpen() ? palette().accent : palette().text}
+                />
+              </MobileSurface>
+            ) : undefined
+          }
           attachmentStrip={
             <ComposerAttachmentStrip
               images={props.images}
@@ -7930,7 +8389,7 @@ function SessionComposer(props: SessionComposerProps) {
           }
           endActions={
             <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 1, minWidth: 0, maxWidth: "100%", gap: space.hair }}>
-              <If when={props.showModelPicker !== false}>
+              <If when={props.showModelPicker !== false && !compactLayout()}>
                 <ModelReasoningCapsule
                   primary={props.pane === 0}
                   modelAnchor={props.pane === 0 ? composerModelAnchor : props.pane === 1 ? secondaryComposerModelAnchor : btwComposerModelAnchor}
@@ -7944,7 +8403,9 @@ function SessionComposer(props: SessionComposerProps) {
                   onFocusPane={props.onFocusPane}
                 />
               </If>
-              {sessionControls()}
+              <If when={!compactLayout()}>
+                {sessionControls()}
+              </If>
               <ComposerSubmitAction
                 running={props.running}
                 canSend={props.canSend}
@@ -8034,36 +8495,66 @@ function ComposerOverlays() {
         </PopupOverlay>
       </PopupPresence>
 
-      <PopupPresence when={quickActionMenuOpen()}>
-        <PopupOverlay
-          anchor={quickActionsAnchor()}
-          placement="top"
-          align="start"
-          offset={6}
-          margin={8}
-          onPosition={pos => quickActionsPlacement.set(pos.placement)}
-          onPressOutside={() => closePickers()}
-          onCancel={() => closePickers()}
+      <If
+        when={compactLayout()}
+        else={
+          <PopupPresence when={quickActionMenuOpen()}>
+            <PopupOverlay
+              anchor={quickActionsAnchor()}
+              placement="top"
+              align="start"
+              offset={6}
+              margin={8}
+              onPosition={pos => quickActionsPlacement.set(pos.placement)}
+              onPressOutside={() => closePickers()}
+              onCancel={() => closePickers()}
+            >
+              <QuickActionsSurface placement={quickActionsPlacement()} />
+            </PopupOverlay>
+          </PopupPresence>
+        }
+      >
+        <MobileSheet
+          open={quickActionMenuOpen()}
+          onClose={() => closePickers()}
+          accessibilityLabel="mobile-quick-actions-sheet"
+          detents={["medium"]}
+          maxHeightRatio={0.72}
         >
-          <QuickActionsSurface placement={quickActionsPlacement()} />
-        </PopupOverlay>
-      </PopupPresence>
+          <QuickActionsSurface placement="top" />
+        </MobileSheet>
+      </If>
 
-      <PopupPresence when={agentPickerOpen() && !agentPickerLocked()}>
-        <PopupOverlay
-          anchor={agentPickerAnchor()}
-          placement="top"
-          align="start"
-          offset={6}
-          margin={8}
-          onPosition={pos => agentPickerPlacement.set(pos.placement)}
-          onPressOutside={() => closePickers()}
-          onCancel={() => closePickers()}
+      <If
+        when={compactLayout()}
+        else={
+          <PopupPresence when={agentPickerOpen() && !agentPickerLocked()}>
+            <PopupOverlay
+              anchor={agentPickerAnchor()}
+              placement="top"
+              align="start"
+              offset={6}
+              margin={8}
+              onPosition={pos => agentPickerPlacement.set(pos.placement)}
+              onPressOutside={() => closePickers()}
+              onCancel={() => closePickers()}
+            >
+              <AgentPickerSurface placement={agentPickerPlacement()} />
+              <ToastHost inOverlay />
+            </PopupOverlay>
+          </PopupPresence>
+        }
+      >
+        <MobileSheet
+          open={agentPickerOpen() && !agentPickerLocked()}
+          onClose={() => closePickers()}
+          accessibilityLabel="mobile-agent-picker-sheet"
+          detents={["medium", "large"]}
+          maxHeightRatio={0.78}
         >
-          <AgentPickerSurface placement={agentPickerPlacement()} />
-          <ToastHost inOverlay />
-        </PopupOverlay>
-      </PopupPresence>
+          <AgentPickerSurface placement="top" />
+        </MobileSheet>
+      </If>
 
       <PopupPresence when={modelPickerOpen()}>
         <ModelPickerOverlay />
@@ -8073,28 +8564,47 @@ function ComposerOverlays() {
       <ComposerSlashOverlay slash={secondarySlash} />
       <ComposerSlashOverlay slash={btwSlash} />
 
-      <PopupPresence when={permissionModePickerOpen()}>
-        <PopupOverlay
-          anchor={permissionPillAnchor()}
-          placement="top"
-          align={permissionModeAlign()}
-          offset={6}
-          margin={8}
-          onPosition={pos => permissionModePlacement.set(pos.placement)}
-          onPressOutside={() => {
+      <If
+        when={compactLayout()}
+        else={
+          <PopupPresence when={permissionModePickerOpen()}>
+            <PopupOverlay
+              anchor={permissionPillAnchor()}
+              placement="top"
+              align={permissionModeAlign()}
+              offset={6}
+              margin={8}
+              onPosition={pos => permissionModePlacement.set(pos.placement)}
+              onPressOutside={() => {
+                permissionModePickerOpen.set(false);
+                permissionModeTarget.set(null);
+                permissionModePlacement.set("top");
+              }}
+              onCancel={() => {
+                permissionModePickerOpen.set(false);
+                permissionModeTarget.set(null);
+                permissionModePlacement.set("top");
+              }}
+            >
+              <PermissionModeSurface placement={permissionModePlacement()} align={permissionModeAlign()} />
+            </PopupOverlay>
+          </PopupPresence>
+        }
+      >
+        <MobileSheet
+          open={permissionModePickerOpen()}
+          onClose={() => {
             permissionModePickerOpen.set(false);
             permissionModeTarget.set(null);
             permissionModePlacement.set("top");
           }}
-          onCancel={() => {
-            permissionModePickerOpen.set(false);
-            permissionModeTarget.set(null);
-            permissionModePlacement.set("top");
-          }}
+          accessibilityLabel="mobile-permission-mode-sheet"
+          detents={["medium"]}
+          maxHeightRatio={0.68}
         >
-          <PermissionModeSurface placement={permissionModePlacement()} align={permissionModeAlign()} />
-        </PopupOverlay>
-      </PopupPresence>
+          <PermissionModeSurface placement="top" align="start" />
+        </MobileSheet>
+      </If>
 
       <PopupPresence when={contextPopoverOpen() ? popoverContextUsage() : null}>
         {usage => <PopupOverlay
@@ -8138,19 +8648,35 @@ function SessionPaneShell(props: {
   composer?: JSX.Element;
 }) {
   const active = () => (props.interactive ? props.interactive() : true);
+  const floatMobileHeader = () => compactLayout() && props.testID === "primary-session-pane";
   return (
     <View
       testID={props.testID}
       accessibilityLabel={props.accessibilityLabel}
       focusable={false}
       style={{
+        position: "relative",
         minHeight: 0,
         flexDirection: "column",
         backgroundColor: palette().canvas,
         ...props.style(),
       }}
     >
-      <View style={props.controlInsets?.()}>
+      <View
+        style={[
+          props.controlInsets?.(),
+          floatMobileHeader()
+            ? {
+                position: "absolute",
+                top: 0,
+                left: 0,
+                right: 0,
+                zIndex: 5,
+                pointerEvents: "box-none",
+              }
+            : undefined,
+        ]}
+      >
         {props.header}
       </View>
       <View
@@ -9338,15 +9864,24 @@ function QuickActionsSurface(props: { placement: Placement }) {
   const motion = usePopoverMotion(() => props.placement, "start", () => closePickers());
   return (
     <View
-      style={[
-        overlayPopoverStyle(320),
-        {
-          gap: space.sm,
-          padding: space.md,
-          transformOrigin: popoverOrigin(props.placement, "start"),
-        },
-        motion.style,
-      ]}
+      style={
+        compactLayout()
+          ? {
+              width: "100%",
+              gap: space.sm,
+              paddingHorizontal: space.lg,
+              paddingBottom: space.md,
+            }
+          : [
+              overlayPopoverStyle(320),
+              {
+                gap: space.sm,
+                padding: space.md,
+                transformOrigin: popoverOrigin(props.placement, "start"),
+              },
+              motion.style,
+            ]
+      }
     >
       <Text
         style={{
@@ -9459,15 +9994,24 @@ function AgentPickerSurface(props: { placement: Placement }) {
     agentChoices().length === 1 && agentIdsMatch(agentChoices()[0]!.id, "Claw");
   return (
     <View
-      style={[
-        overlayPopoverStyle(312),
-        {
-          gap: POPOVER_ROW_GAP,
-          padding: POPOVER_PADDING,
-          transformOrigin: popoverOrigin(props.placement, "start"),
-        },
-        motion.style,
-      ]}
+      style={
+        compactLayout()
+          ? {
+              width: "100%",
+              gap: POPOVER_ROW_GAP,
+              paddingHorizontal: space.md,
+              paddingBottom: space.md,
+            }
+          : [
+              overlayPopoverStyle(312),
+              {
+                gap: POPOVER_ROW_GAP,
+                padding: POPOVER_PADDING,
+                transformOrigin: popoverOrigin(props.placement, "start"),
+              },
+              motion.style,
+            ]
+      }
     >
       <If when={hasBuiltin() || hasExternal()}>
         <Scroll smoothWheel style={{ maxHeight: 360, minHeight: 0 }} scrollbar={true}>
@@ -9717,49 +10261,92 @@ function ModelPickerOverlay() {
     return { ...target, agentType: agent };
   });
   return (
-    <PopupOverlay
-      anchor={modelPickerAnchor()}
-      placement="top"
-      align="start"
-      offset={6}
-      margin={8}
-      onPosition={pos => {
-        modelPickerPlacement.set(pos.placement);
-        if (pos.available.width > 0) availableWidth.set(pos.available.width);
-      }}
-      onPressOutside={close}
-      onCancel={dismiss}
+    <If
+      when={compactLayout()}
+      else={
+        <PopupOverlay
+          anchor={modelPickerAnchor()}
+          placement="top"
+          align="start"
+          offset={6}
+          margin={8}
+          onPosition={pos => {
+            modelPickerPlacement.set(pos.placement);
+            if (pos.available.width > 0) availableWidth.set(pos.available.width);
+          }}
+          onPressOutside={close}
+          onCancel={dismiss}
+        >
+          <If
+            when={acpSessionTarget()}
+            else={
+              <ModelPickerSurface
+                placement={modelPickerPlacement()}
+                availableWidth={availableWidth()}
+                provider={provider()}
+                onProviderChange={provider.set}
+                filterOpen={filterOpen()}
+                onFilterOpen={open => {
+                  if (!open) lastDismiss = Date.now();
+                  filterOpen.set(open);
+                }}
+                onCompositionChange={composingSearch.set}
+                onDismiss={dismiss}
+              />
+            }
+          >
+            {target => (
+              <AcpOptionsSurface
+                placement={modelPickerPlacement()}
+                sessionId={target().sessionId}
+                deviceId={target().deviceId ?? ""}
+                workspaceId={target().workspaceId ?? null}
+                agentType={target().agentType}
+                onDismiss={close}
+              />
+            )}
+          </If>
+        </PopupOverlay>
+      }
     >
-      <If
-        when={acpSessionTarget()}
-        else={
-          <ModelPickerSurface
-            placement={modelPickerPlacement()}
-            availableWidth={availableWidth()}
-            provider={provider()}
-            onProviderChange={provider.set}
-            filterOpen={filterOpen()}
-            onFilterOpen={open => {
-              if (!open) lastDismiss = Date.now();
-              filterOpen.set(open);
-            }}
-            onCompositionChange={composingSearch.set}
-            onDismiss={dismiss}
-          />
-        }
+      <MobileSheet
+        open={open()}
+        onClose={dismiss}
+        accessibilityLabel="mobile-model-picker-sheet"
+        detents={["medium", "large"]}
+        maxHeightRatio={0.82}
       >
-        {target => (
-          <AcpOptionsSurface
-            placement={modelPickerPlacement()}
-            sessionId={target().sessionId}
-            deviceId={target().deviceId ?? ""}
-            workspaceId={target().workspaceId ?? null}
-            agentType={target().agentType}
-            onDismiss={close}
-          />
-        )}
-      </If>
-    </PopupOverlay>
+        <If
+          when={acpSessionTarget()}
+          else={
+            <ModelPickerSurface
+              placement="top"
+              availableWidth={0}
+              provider={provider()}
+              onProviderChange={provider.set}
+              filterOpen={filterOpen()}
+              onFilterOpen={open => {
+                if (!open) lastDismiss = Date.now();
+                filterOpen.set(open);
+              }}
+              onCompositionChange={composingSearch.set}
+              onDismiss={dismiss}
+            />
+          }
+        >
+          {target => (
+            <AcpOptionsSurface
+              placement="top"
+              sessionId={target().sessionId}
+              deviceId={target().deviceId ?? ""}
+              workspaceId={target().workspaceId ?? null}
+              agentType={target().agentType}
+              onDismiss={close}
+            />
+          )}
+        </If>
+      </MobileSheet>
+    </If>
   );
 }
 
@@ -10120,16 +10707,26 @@ function ModelPickerSurface(props: {
   return (
     <View
       testID="model-picker"
-      style={[
-        menuSurfaceStyle(),
-        {
-          width: panelWidth(),
-          padding: 0,
-          overflow: "hidden",
-          transformOrigin: popoverOrigin(props.placement, "start"),
-        },
-        motion.style,
-      ]}
+      style={
+        compactLayout()
+          ? {
+              width: "100%",
+              flex: 1,
+              minHeight: 0,
+              padding: 0,
+              overflow: "hidden",
+            }
+          : [
+              menuSurfaceStyle(),
+              {
+                width: panelWidth(),
+                padding: 0,
+                overflow: "hidden",
+                transformOrigin: popoverOrigin(props.placement, "start"),
+              },
+              motion.style,
+            ]
+      }
     >
       {/* Sticky Search & Provider Filter Header */}
       <View
