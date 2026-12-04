@@ -35,17 +35,6 @@ jobs:
           node-version: 22
           cache: pnpm
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.rust_targets }}
-
-      - name: Cache mobile Rust dependencies
-        uses: swatinem/rust-cache@v2
-        with:
-          workspaces: src/apps/mobile-nsh/native -> ../.nsh/rust/target
-          shared-key: mobile-nsh-package-${{ matrix.platform }}
-          cache-bin: false
-
       - uses: actions/setup-java@v5
         if: matrix.platform == 'android'
         with:
@@ -70,6 +59,24 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_targets }}
+
+      - name: Cache mobile Rust dependencies
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src/apps/mobile-nsh/native -> ../../../../target/mobile-nsh-native
+          shared-key: mobile-nsh-package-${{ matrix.platform }}
+          cache-bin: false
+
+      - name: Check Android SDK and NDK
+        if: matrix.platform == 'android'
+        run: |
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          test -d "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt"
 
       - name: Build Android APK
         if: matrix.platform == 'android'
