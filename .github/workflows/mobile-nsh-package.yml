@@ -14,6 +14,8 @@ jobs:
     name: Package (${{ matrix.platform }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target/mobile-nsh-native
     strategy:
       fail-fast: false
       matrix:
@@ -22,7 +24,7 @@ jobs:
             os: ubuntu-24.04
             rust_targets: aarch64-linux-android,armv7-linux-androideabi
           - platform: ios
-            os: macos-15
+            os: macos-15-intel
             rust_targets: aarch64-apple-ios
 
     steps:
