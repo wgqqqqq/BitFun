@@ -112,10 +112,20 @@ jobs:
           echo "checkout_ref=$CHECKOUT_REF" >> "$GITHUB_OUTPUT"
           echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
 
+  web-ui:
+    name: CLI Web UI
+    needs: prepare
+    uses: ./.github/workflows/cli-web-ui.yml
+    with:
+      checkout_ref: ${{ needs.prepare.outputs.checkout_ref }}
+      artifact_name: cli-manual-web-ui
+
   build:
     name: Build (${{ matrix.platform.name }})
     runs-on: ${{ matrix.platform.os }}
-    needs: prepare
+    needs: [prepare, web-ui]
+    env:
+      OPENBITFUN_CLI_WEB_UI_DIR: ${{ github.workspace }}/target/cli-release-web-ui
 
     strategy:
       fail-fast: false
@@ -151,8 +161,6 @@ jobs:
             libleptonica-dev \
             pkg-config \
             build-essential \
-            clang \
-            llvm \
             libxcb1-dev \
             libxcb-render0-dev \
             libxcb-shape0-dev \
@@ -169,23 +177,11 @@ jobs:
           shared-key: "cli-manual-v1-${{ matrix.platform.name }}"
           cache-bin: false
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
+      - name: Download the shared CLI web UI
+        uses: actions/download-artifact@v7
         with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install web UI dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build the CLI's web UI
-        # Browsers load the web UI from the device they control, so the CLI
-        # embeds the one built from this commit (src/apps/cli/build.rs).
-        shell: bash
-        run: node scripts/ci/build-cli-web-ui.mjs
+          name: cli-manual-web-ui
+          path: target/cli-release-web-ui
 
       - name: Build CLI (Unix)
         if: runner.os != 'Windows'

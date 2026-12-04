@@ -50,7 +50,16 @@ permissions:
   contents: read
 
 jobs:
+  web-ui:
+    name: CLI Web UI
+    uses: ./.github/workflows/cli-web-ui.yml
+    with:
+      checkout_ref: ${{ inputs.checkout_ref }}
+      version: ${{ inputs.version }}
+      artifact_name: ${{ inputs.artifact_prefix }}-cli-web-ui
+
   build:
+    needs: web-ui
     name: Linux Binaries (${{ matrix.platform.name }})
     runs-on: ${{ matrix.platform.os }}
     timeout-minutes: 90
@@ -79,17 +88,11 @@ jobs:
         with:
           ref: ${{ inputs.checkout_ref }}
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-
       - name: Setup Node.js
         uses: actions/setup-node@v5
         with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install web UI dependencies
-        run: pnpm install --frozen-lockfile
+          node-version-file: package.json
+          package-manager-cache: false
 
       - name: Resolve Bun executable cache
         id: bun-cache-target
@@ -140,7 +143,6 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential \
             clang \
-            llvm \
             cmake \
             curl \
             libxcb1-dev \
@@ -188,11 +190,11 @@ jobs:
       - name: Verify projected Cargo metadata
         run: cargo metadata --locked --no-deps
 
-      - name: Build the CLI's web UI
-        # Browsers load the web UI from the device they control, so the CLI
-        # embeds the one built from this commit (src/apps/cli/build.rs).
-        shell: bash
-        run: node scripts/ci/build-cli-web-ui.mjs
+      - name: Download the shared CLI web UI
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ inputs.artifact_prefix }}-cli-web-ui
+          path: target/cli-release-web-ui
 
       - name: Build CLI and Relay Server
         shell: bash
@@ -201,6 +203,7 @@ jobs:
           # mandatory for self-update. Unset on forks, which then fall back to
           # checksum-only.
           OPENBITFUN_RELEASE_PUBKEY: ${{ secrets.release_pubkey }}
+          OPENBITFUN_CLI_WEB_UI_DIR: ${{ github.workspace }}/target/cli-release-web-ui
         run: |
           cargo build --locked --release \
             --target ${{ matrix.platform.target }} \

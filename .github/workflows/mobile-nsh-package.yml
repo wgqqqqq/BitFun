@@ -42,7 +42,7 @@ jobs:
       - name: Cache mobile Rust dependencies
         uses: swatinem/rust-cache@v2
         with:
-          workspaces: src/apps/mobile-nsh/.nsh/rust -> target
+          workspaces: src/apps/mobile-nsh/native -> ../.nsh/rust/target
           shared-key: mobile-nsh-package-${{ matrix.platform }}
           cache-bin: false
 
@@ -55,7 +55,8 @@ jobs:
       - name: Check Android SDK and NDK
         if: matrix.platform == 'android'
         run: |
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
           test -d "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt"
 
       - name: Select Xcode with the matching iOS simulator runtime
