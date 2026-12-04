@@ -12,15 +12,42 @@
 
 import { cleanup, effect, platform, untracked, UrlScheme } from "nsh";
 import { BackHandler } from "nsh/mobile";
-import { goBackScene, goForwardScene, navHistory, navIndex } from "./state";
+import { mobileBackProgress } from "./mobile/mobilePlatform";
+import { mobileContextSheetOpen } from "./mobile/mobileState";
+import { auxPaneOpen, drawerOpen, goBackScene, goForwardScene, navHistory, navIndex } from "./state";
+import { compactLayout } from "./theme";
 
 function installAndroidBack(): void {
-  const stop = BackHandler.on("press", () => {
+  const stopPress = BackHandler.on("press", () => {
+    mobileBackProgress.set(0);
+    if (untracked(mobileContextSheetOpen)) {
+      mobileContextSheetOpen.set(false);
+      return true;
+    }
+    if (untracked(compactLayout) && untracked(auxPaneOpen)) {
+      auxPaneOpen.set(false);
+      return true;
+    }
+    if (untracked(compactLayout) && untracked(drawerOpen)) {
+      drawerOpen.set(false);
+      return true;
+    }
     if (untracked(navIndex) <= 0) return false;
     goBackScene();
     return true;
   });
-  cleanup(stop);
+  const stopProgress = BackHandler.on("progress", event => {
+    if (event.phase === "start" || event.phase === "move") {
+      mobileBackProgress.set(Math.max(0, Math.min(1, event.progress)));
+    } else {
+      mobileBackProgress.set(0);
+    }
+  });
+  cleanup(() => {
+    mobileBackProgress.set(0);
+    stopPress();
+    stopProgress();
+  });
 }
 
 /**

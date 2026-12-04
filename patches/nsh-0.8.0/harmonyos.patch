@@ -1,14 +1,14 @@
 --- a/arkts/src/main/ets/NshHost.ets
 +++ b/arkts/src/main/ets/NshHost.ets
-@@ -577,7 +577,6 @@
+@@ -578,7 +578,6 @@
    private envCallbackId?: number;
    private lifecycleCallbackId?: number;
    private screenReaderHandler?: (enabled: boolean) => void;
 -  private reduceMotionHandler?: (enabled: boolean) => void;
+   private foldStatusHandler?: (status: display.FoldStatus) => void;
  
-   private readonly onWindowStageEvent = (event: window.WindowStageEventType): void => {
-     if (this.closed) {
-@@ -683,13 +682,6 @@
+   private resolveEffectiveLifecycle(): string {
+@@ -740,13 +739,6 @@
      try {
        screenReader = accessibility.isScreenReaderOpenSync();
      } catch {}
@@ -22,7 +22,7 @@
  
      const config = abilityContext.config;
      const language = config?.language || i18n.System.getSystemLanguage();
-@@ -733,7 +725,7 @@
+@@ -790,7 +782,7 @@
          maxRefreshRate: maximumRefreshRate(mainWindow),
          lifecycle,
          screenReader,
@@ -31,7 +31,7 @@
        },
        windowId,
        abilityContext.resourceManager,
-@@ -1006,12 +998,6 @@
+@@ -1059,12 +1051,6 @@
        } catch {}
        this.screenReaderHandler = undefined;
      }
@@ -44,7 +44,7 @@
  
      try {
        this.plugin.dispose(this.runtimeContext);
-@@ -1069,19 +1055,6 @@
+@@ -1130,19 +1120,6 @@
        this.screenReaderHandler = srHandler;
      } catch {}
  

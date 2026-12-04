@@ -36,6 +36,9 @@ import {
 import { Dialog, Input } from "nsh/base";
 import { designTokens } from "../generated/designTokens";
 import { tr } from "../i18n";
+import { openMobileActionSheet } from "../mobile/MobileActionSheet";
+import { MobileSheet } from "../mobile/MobileSheet";
+import { iosLiquidGlassAvailable, mobilePlatformProfile, nativeIOSPhone } from "../mobile/mobilePlatform";
 import {
   compactLayout,
   controlHeight,
@@ -737,6 +740,7 @@ function MenuSurface(props: {
   align: Align;
   maxHeight: number;
   confirmingId: string | null;
+  sheet?: boolean;
   onConfirmingChange: (id: string | null) => void;
   onDismiss: () => void;
   onClose: () => void;
@@ -850,14 +854,21 @@ function MenuSurface(props: {
       accessibilityActiveDescendant={activeDescendant()}
       onKeyDown={typeahead}
       style={[
-        {
-          ...menuSurfaceStyle(),
-          ...popoverWidth(),
-          maxHeight: props.maxHeight,
-          padding: menu.padding,
-          transformOrigin: popoverOrigin(props.placement, props.align),
-          transform: popupMenuTransform(popupProgress, props.placement),
-        },
+        props.sheet
+          ? {
+              width: "100%",
+              maxHeight: props.maxHeight,
+              paddingHorizontal: space.md,
+              paddingBottom: space.sm,
+            }
+          : {
+              ...menuSurfaceStyle(),
+              ...popoverWidth(),
+              maxHeight: props.maxHeight,
+              padding: menu.padding,
+              transformOrigin: popoverOrigin(props.placement, props.align),
+              transform: popupMenuTransform(popupProgress, props.placement),
+            },
       ]}
     >
       <Scroll
@@ -1124,6 +1135,11 @@ function MenuSurface(props: {
 }
 
 export function DropdownMenu(props: DropdownMenuProps) {
+  const nativePresented = signal(false);
+  const useNativeActionSheet = () =>
+    nativeIOSPhone() &&
+    props.items.length > 0 &&
+    !props.items.some(item => item.header || item.confirmDelete || item.keepOpenOnSelect || item.trailingHint || item.hint);
   const effectivePlacement = signal<Placement | null>(null);
   const availableHeight = signal<number | null>(null);
   const confirmingId = signal<string | null>(null);
@@ -1135,6 +1151,15 @@ export function DropdownMenu(props: DropdownMenuProps) {
     lastInlineDismiss = -Infinity;
   };
   effect(() => { if (props.open) resetMenu(); });
+  effect(() => {
+    if (!useNativeActionSheet() || !props.open || nativePresented()) return;
+    nativePresented.set(true);
+    void openMobileActionSheet(undefined, props.items).finally(() => {
+      props.onClose();
+      props.onExitComplete?.();
+      nativePresented.set(false);
+    });
+  });
   const closeMenu = (restoreFocus: boolean) => {
     const anchor = props.anchor;
     props.onClose();
@@ -1162,39 +1187,64 @@ export function DropdownMenu(props: DropdownMenuProps) {
   };
 
   return (
-    <PopupPresence
-      when={props.open ? props.items : null}
-      enterDuration={() => motionDuration(MOTION_DURATION.menuInMobile, { desktopMs: MOTION_DURATION.menuIn })}
-      exitDuration={MOTION_DURATION.menuOut}
-      easing={MOTION_EASE_DRAWER_BEZIER}
-      onExitComplete={props.onExitComplete}
+    <If
+      when={compactLayout()}
+      else={
+        <PopupPresence
+          when={props.open ? props.items : null}
+          enterDuration={() => motionDuration(MOTION_DURATION.menuInMobile, { desktopMs: MOTION_DURATION.menuIn })}
+          exitDuration={MOTION_DURATION.menuOut}
+          easing={MOTION_EASE_DRAWER_BEZIER}
+          onExitComplete={props.onExitComplete}
+        >
+          {items => <PopupOverlay
+            opaqueSurface
+            anchor={props.anchor ?? null}
+            placement={props.placement ?? "bottom"}
+            align={props.align ?? "start"}
+            offset={props.offset ?? 6}
+            margin={8}
+            onPosition={pos => {
+              effectivePlacement.set(pos.placement);
+              availableHeight.set(pos.available.height);
+            }}
+            onPressOutside={() => closeMenu(false)}
+            onCancel={dismiss}
+          >
+            <MenuSurface
+              items={items()}
+              placement={resolvedPlacement()}
+              align={props.align ?? "start"}
+              maxHeight={resolvedMaxHeight()}
+              confirmingId={confirmingId()}
+              onConfirmingChange={id => confirmingId.set(id)}
+              onDismiss={dismiss}
+              onClose={() => closeMenu(true)}
+            />
+          </PopupOverlay>}
+        </PopupPresence>
+      }
     >
-      {items => <PopupOverlay
-        opaqueSurface
-        anchor={props.anchor ?? null}
-        placement={props.placement ?? "bottom"}
-        align={props.align ?? "start"}
-        offset={props.offset ?? 6}
-        margin={8}
-        onPosition={pos => {
-          effectivePlacement.set(pos.placement);
-          availableHeight.set(pos.available.height);
-        }}
-        onPressOutside={() => closeMenu(false)}
-        onCancel={dismiss}
+      <MobileSheet
+        open={props.open && !useNativeActionSheet()}
+        onClose={dismiss}
+        accessibilityLabel="mobile-action-sheet"
+        detents={["medium", "large"]}
+        maxHeightRatio={0.75}
       >
         <MenuSurface
-          items={items()}
-          placement={resolvedPlacement()}
-          align={props.align ?? "start"}
-          maxHeight={resolvedMaxHeight()}
+          sheet
+          items={props.items}
+          placement="top"
+          align="start"
+          maxHeight={Math.max(280, Math.round(windowSize().height * 0.62))}
           confirmingId={confirmingId()}
           onConfirmingChange={id => confirmingId.set(id)}
           onDismiss={dismiss}
           onClose={() => closeMenu(true)}
         />
-      </PopupOverlay>}
-    </PopupPresence>
+      </MobileSheet>
+    </If>
   );
 }
 
@@ -1256,6 +1306,7 @@ function SelectPopoverSurface<T extends string>(props: {
   searchPlaceholder?: string;
   emptyLabel?: string;
   maxHeight: number;
+  sheet?: boolean;
   query: string;
   onQueryChange: (q: string) => void;
   onSelect: (value: T) => void;
@@ -1359,15 +1410,23 @@ function SelectPopoverSurface<T extends string>(props: {
   return (
     <View
       style={[
-        {
-          ...menuSurfaceStyle(),
-          ...popoverWidth(),
-          maxHeight: props.maxHeight,
-          padding: menu.padding,
-          transformOrigin: popoverOrigin(props.placement, props.align),
-          transform: popupMenuTransform(popupProgress, props.placement),
-          gap: 6,
-        },
+        props.sheet
+          ? {
+              width: "100%",
+              maxHeight: props.maxHeight,
+              paddingHorizontal: space.md,
+              paddingBottom: space.sm,
+              gap: space.sm,
+            }
+          : {
+              ...menuSurfaceStyle(),
+              ...popoverWidth(),
+              maxHeight: props.maxHeight,
+              padding: menu.padding,
+              transformOrigin: popoverOrigin(props.placement, props.align),
+              transform: popupMenuTransform(popupProgress, props.placement),
+              gap: 6,
+            },
       ]}
     >
       <If when={Boolean(props.searchable)}>
@@ -1723,35 +1782,69 @@ export function SelectDropdown<T extends string = string>(props: SelectDropdownP
         </View>
       </View>
 
-      <PopupPresence
-        when={open()}
-        enterDuration={() => motionDuration(MOTION_DURATION.menuInMobile, { desktopMs: MOTION_DURATION.menuIn })}
-        exitDuration={MOTION_DURATION.menuOut}
-        easing={MOTION_EASE_DRAWER_BEZIER}
+      <If
+        when={compactLayout()}
+        else={
+          <PopupPresence
+            when={open()}
+            enterDuration={() => motionDuration(MOTION_DURATION.menuInMobile, { desktopMs: MOTION_DURATION.menuIn })}
+            exitDuration={MOTION_DURATION.menuOut}
+            easing={MOTION_EASE_DRAWER_BEZIER}
+          >
+            <PopupOverlay
+              opaqueSurface
+              anchor={anchorRef()}
+              placement={props.placement ?? "bottom"}
+              align={props.align ?? "start"}
+              offset={4}
+              margin={8}
+              onPosition={pos => {
+                effectivePlacement.set(pos.placement);
+                availableHeight.set(pos.available.height);
+              }}
+              onPressOutside={() => closeMenu(false)}
+              onCancel={() => closeMenu(true)}
+            >
+              <SelectPopoverSurface
+                options={visibleOptions()}
+                value={props.value}
+                placement={effectivePlacement() ?? props.placement ?? "bottom"}
+                align={props.align ?? "start"}
+                searchable={props.searchable}
+                searchPlaceholder={props.searchPlaceholder}
+                emptyLabel={props.emptyLabel}
+                maxHeight={resolvedMaxHeight()}
+                query={query()}
+                listRef={listRef.set}
+                onActiveOption={activeOption.set}
+                onQueryChange={q => query.set(q)}
+                onSelect={val => {
+                  closeMenu(true);
+                  if (!props.disabled) props.onChange(val);
+                }}
+                onClose={() => closeMenu(true)}
+              />
+            </PopupOverlay>
+          </PopupPresence>
+        }
       >
-        <PopupOverlay
-          opaqueSurface
-          anchor={anchorRef()}
-          placement={props.placement ?? "bottom"}
-          align={props.align ?? "start"}
-          offset={4}
-          margin={8}
-          onPosition={pos => {
-            effectivePlacement.set(pos.placement);
-            availableHeight.set(pos.available.height);
-          }}
-          onPressOutside={() => closeMenu(false)}
-          onCancel={() => closeMenu(true)}
+        <MobileSheet
+          open={open()}
+          onClose={() => closeMenu(true)}
+          accessibilityLabel={props.accessibilityLabel ?? "mobile-select-sheet"}
+          detents={["medium", "large"]}
+          maxHeightRatio={0.78}
         >
           <SelectPopoverSurface
+            sheet
             options={visibleOptions()}
             value={props.value}
-            placement={effectivePlacement() ?? props.placement ?? "bottom"}
-            align={props.align ?? "start"}
+            placement="top"
+            align="start"
             searchable={props.searchable}
             searchPlaceholder={props.searchPlaceholder}
             emptyLabel={props.emptyLabel}
-            maxHeight={resolvedMaxHeight()}
+            maxHeight={Math.max(280, Math.round(windowSize().height * 0.64))}
             query={query()}
             listRef={listRef.set}
             onActiveOption={activeOption.set}
@@ -1762,8 +1855,8 @@ export function SelectDropdown<T extends string = string>(props: SelectDropdownP
             }}
             onClose={() => closeMenu(true)}
           />
-        </PopupOverlay>
-      </PopupPresence>
+        </MobileSheet>
+      </If>
     </View>
   );
 }
@@ -2095,13 +2188,27 @@ function ToastCard(props: { entry: InternalToastEntry }) {
           alignItems: "center",
           paddingHorizontal: space.lg,
           paddingVertical: space.md,
-          borderRadius: radii.lg,
+          borderRadius: compactLayout() ? 20 : radii.lg,
           borderCurve: "continuous",
-          borderWidth: 1,
-          borderColor: toastToneTokens(props.entry.tone).border,
-          backgroundColor: palette().glassOverlayBg,
-          backdropFilter: "blur(16px) saturate(1.2)",
-          boxShadow: elevationShadow(2),
+          ...(compactLayout() && iosLiquidGlassAvailable()
+            ? {
+                glassEffect: "regular" as const,
+                backgroundColor: "transparent",
+                backdropFilter: "blur(20px) saturate(1.35)",
+              }
+            : compactLayout() && mobilePlatformProfile() === "android"
+              ? {
+                  backgroundColor: palette().panelRaised,
+                  borderWidth: 1,
+                  borderColor: toastToneTokens(props.entry.tone).border,
+                }
+              : {
+                  borderWidth: 1,
+                  borderColor: toastToneTokens(props.entry.tone).border,
+                  backgroundColor: palette().glassOverlayBg,
+                  backdropFilter: mobilePlatformProfile() === "harmony" ? "blur(24px)" : "blur(16px)",
+                  boxShadow: elevationShadow(2),
+                }),
           width: compactLayout() ? "100%" : undefined,
           maxWidth: compactLayout() ? "100%" : 380,
           pointerEvents: "box-none",
@@ -2218,10 +2325,10 @@ export function ToastHost(props: { inOverlay?: boolean; bottomOffset?: number } 
         style={
           compactLayout()
             ? {
-                left: space.sm + safeArea().left,
-                right: space.sm + safeArea().right,
-                bottom: space.md + safeArea().bottom + (props.bottomOffset ?? 0),
-                alignItems: "flex-start",
+                left: space.md + safeArea().left,
+                right: space.md + safeArea().right,
+                top: safeArea().top + layout.phoneTopBarHeight + space.xs,
+                alignItems: "stretch",
                 pointerEvents: "box-none",
               }
             : {

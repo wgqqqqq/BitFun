@@ -110,11 +110,12 @@ test("review notes are sent to the session's agent on its device as one message"
   await app.waitFor("review-notes-bar", { state: "gone" });
 });
 
-test("a phone shows a back header with the title over the device, inspector toggle, and unified overflow menu", async () => {
+test("a phone shows a drawer header with the centered context pill over the device, inspector toggle, and unified overflow menu", async () => {
   const host = sessionHost();
   const app = await open(APP, { ...PHONE, host: { handlers: host.handlers } });
   await openSession(app);
-  expect(app.shows("label:session-back")).toBe(true);
+  expect(app.shows("label:phone-drawer-toggle")).toBe(true);
+  expect(app.shows("label:mobile-context-pill")).toBe(true);
   expect(app.shows("id:session-header >> text:linux-box")).toBe(true);
   expect(app.shows("id:session-tools-toggle")).toBe(true);
   expect(app.shows("id:session-split-toggle")).toBe(false);
