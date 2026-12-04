@@ -151,6 +151,8 @@ jobs:
             libleptonica-dev \
             pkg-config \
             build-essential \
+            clang \
+            llvm \
             libxcb1-dev \
             libxcb-render0-dev \
             libxcb-shape0-dev \
@@ -167,11 +169,17 @@ jobs:
           shared-key: "cli-manual-v1-${{ matrix.platform.name }}"
           cache-bin: false
 
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
       - name: Setup Node.js
         uses: actions/setup-node@v5
         with:
-          node-version-file: package.json
-          package-manager-cache: false
+          node-version: 22
+          cache: pnpm
+
+      - name: Install web UI dependencies
+        run: pnpm install --frozen-lockfile
 
       - name: Build the CLI's web UI
         # Browsers load the web UI from the device they control, so the CLI

@@ -110,6 +110,11 @@ The app icon goes through `actool`, which needs a simulator runtime that
 matches the Xcode SDK (`xcodebuild -downloadPlatform iOS`); with an older
 runtime only, packaging stops at the asset catalog.
 
+The GitHub Actions [Mobile NSH Package workflow](../../../.github/workflows/mobile-nsh-package.yml)
+builds a debug-signed APK with both Android ABIs and an unsigned iOS device
+app archive. Download either from the run's artifacts. The iOS archive
+requires signing and provisioning before installation on a device.
+
 On Android, where an app gets no environment, `adb shell setprop
 debug.openbitfun.mesh_disable_p2p 1` turns P2P off (relay only, like
 `OPENBITFUN_MESH_DISABLE_P2P=1`) from the next start.

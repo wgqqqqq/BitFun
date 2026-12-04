@@ -1,0 +1,100 @@
+name: Mobile NSH Package
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/mobile-nsh-package.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: android
+            os: ubuntu-24.04
+            rust_targets: aarch64-linux-android,armv7-linux-androideabi
+          - platform: ios
+            os: macos-15
+            rust_targets: aarch64-apple-ios
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_targets }}
+
+      - name: Cache mobile Rust dependencies
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src/apps/mobile-nsh/.nsh/rust -> target
+          shared-key: mobile-nsh-package-${{ matrix.platform }}
+          cache-bin: false
+
+      - uses: actions/setup-java@v5
+        if: matrix.platform == 'android'
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Check Android SDK and NDK
+        if: matrix.platform == 'android'
+        run: |
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          test -d "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt"
+
+      - name: Select Xcode with the matching iOS simulator runtime
+        if: matrix.platform == 'ios'
+        run: |
+          test -d /Applications/Xcode_26.2.app/Contents/Developer
+          echo "DEVELOPER_DIR=/Applications/Xcode_26.2.app/Contents/Developer" >> "$GITHUB_ENV"
+
+      - name: Install NSH CLI
+        run: node scripts/ci/install-nsh.mjs
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Android APK
+        if: matrix.platform == 'android'
+        run: pnpm run mobile-nsh:package:android
+
+      - name: Verify Android APK signature
+        if: matrix.platform == 'android'
+        run: |
+          for apk in target/mobile-nsh/android/*.apk; do
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
+          done
+
+      - name: Build unsigned iOS device app
+        if: matrix.platform == 'ios'
+        run: pnpm run mobile-nsh:package:ios
+
+      - name: Archive iOS device app
+        if: matrix.platform == 'ios'
+        working-directory: target/mobile-nsh/ios
+        run: tar -czf OpenBitFun-ios-unsigned.app.tar.gz -- *.app
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: openbitfun-mobile-nsh-${{ matrix.platform }}
+          path: |
+            target/mobile-nsh/android/*.apk
+            target/mobile-nsh/ios/*.app.tar.gz
+          if-no-files-found: error
+          retention-days: 7
