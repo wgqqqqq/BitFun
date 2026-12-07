@@ -46,6 +46,9 @@ impl ClawMode {
                 "SessionControl",
                 "SessionMessage",
                 "SessionHistory",
+                "AssistantHandoff",
+                "AssistantReport",
+                "AssistantCheckBack",
                 "Cron",
                 "DesktopCard",
                 // Browser, terminal, and routing metadata live under ControlHub.

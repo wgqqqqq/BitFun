@@ -2,6 +2,7 @@
 
 pub mod agent_collaboration;
 pub mod ask_user_question_tool;
+pub mod assistant_bot_tools;
 pub mod code_review_tool;
 #[cfg(feature = "tools-computer-use")]
 pub mod computer_use_actions;
@@ -92,6 +93,7 @@ pub use agent_collaboration::{
     AgentWaitTool, LaunchReviewAgentTool, TaskTool,
 };
 pub use ask_user_question_tool::AskUserQuestionTool;
+pub use assistant_bot_tools::{AssistantCheckBackTool, AssistantHandoffTool, AssistantReportTool};
 pub use code_review_tool::CodeReviewTool;
 #[cfg(feature = "tools-computer-use")]
 pub use computer_use_tool::ComputerUseTool;

@@ -240,8 +240,13 @@ pub(super) async fn dispatch(
                         .map(|a| a.id)
                         .collect()
                 });
+            let execute_now = r.get("executeNow").and_then(Value::as_bool).unwrap_or(true);
+            let target_dev = r
+                .get("targetDeviceId")
+                .and_then(Value::as_str)
+                .map(str::to_string);
             let outcome = svc
-                .send_topic_message(SendTopicMessageInput {
+                .send_topic_message_with_routing(SendTopicMessageInput {
                     topic_id,
                     client_message_id: r
                         .get("clientMessageId")
@@ -251,10 +256,7 @@ pub(super) async fn dispatch(
                     body,
                     mentions,
                     intent,
-                    target_device_id: r
-                        .get("targetDeviceId")
-                        .and_then(Value::as_str)
-                        .map(str::to_string),
+                    target_device_id: target_dev.clone(),
                     completion_criteria: r
                         .get("completionCriteria")
                         .and_then(Value::as_str)
@@ -265,12 +267,29 @@ pub(super) async fn dispatch(
                         .map(str::to_string),
                     online_assistant_ids: online,
                 })
+                .await
                 .map_err(|e| e.to_string())?;
+            let mut live_dispatch = Value::Null;
+            if execute_now && !outcome.deduplicated {
+                if let Some(ref task) = outcome.task {
+                    let run_dev = target_dev
+                        .or_else(|| task.target_device_id.clone())
+                        .unwrap_or_else(|| svc.local_device_id());
+                    if let Ok(StartRunOutcome::Started(run)) =
+                        svc.start_run(&task.id, run_dev, None, None, None, None, None)
+                    {
+                        if let Ok(dispatched) = svc.dispatch_run_live(&run, task, false).await {
+                            live_dispatch = serde_json::to_value(dispatched).unwrap_or(Value::Null);
+                        }
+                    }
+                }
+            }
             Ok(json!({
                 "message": outcome.message,
                 "deduplicated": outcome.deduplicated,
                 "routeDecision": format!("{:?}", outcome.route_decision),
                 "task": outcome.task,
+                "liveDispatch": live_dispatch,
                 "revision": svc.store().revision(),
             }))
         }
@@ -358,7 +377,29 @@ pub(super) async fn dispatch(
                 )
                 .map_err(|e| e.to_string())?
             {
-                StartRunOutcome::Started(run) => Ok(json!({ "outcome": "started", "run": run })),
+                StartRunOutcome::Started(run) => {
+                    let execute_now = r.get("executeNow").and_then(Value::as_bool).unwrap_or(true);
+                    let require_explicit = r
+                        .get("requireExplicitReport")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false);
+                    let mut live_dispatch = Value::Null;
+                    if execute_now {
+                        if let Some(task) = svc.store().get_task(task_id) {
+                            if let Ok(dispatched) =
+                                svc.dispatch_run_live(&run, &task, require_explicit).await
+                            {
+                                live_dispatch =
+                                    serde_json::to_value(dispatched).unwrap_or(Value::Null);
+                            }
+                        }
+                    }
+                    Ok(json!({
+                        "outcome": "started",
+                        "run": run,
+                        "liveDispatch": live_dispatch,
+                    }))
+                }
                 StartRunOutcome::WaitingForDevice {
                     task,
                     device_id,
@@ -414,6 +455,23 @@ pub(super) async fn dispatch(
                         )
                         .map_err(|e| e.to_string())?;
                     Ok(json!({ "artifact": art }))
+                }
+                "read_bytes" => {
+                    let art = svc
+                        .store()
+                        .fetch_artifact_for_caller(
+                            id,
+                            r.get("topicId").and_then(Value::as_str),
+                            r.get("assistantId").and_then(Value::as_str),
+                        )
+                        .map_err(|e| e.to_string())?;
+                    let content_base64 = svc
+                        .read_authorized_artifact_base64(&art)
+                        .map_err(|e| e.to_string())?;
+                    Ok(json!({
+                        "artifact": art,
+                        "contentBase64": content_base64,
+                    }))
                 }
                 "revoke" => {
                     let art = svc
@@ -500,6 +558,41 @@ pub(super) async fn dispatch(
                         "occurrence": res.occurrence,
                         "notification": res.notification,
                     }))
+                }
+                "ingest_ci" => {
+                    let repo = r
+                        .get("repo")
+                        .and_then(Value::as_str)
+                        .ok_or("repo is required for ingest_ci")?;
+                    let check_name = r
+                        .get("checkName")
+                        .and_then(Value::as_str)
+                        .ok_or("checkName is required for ingest_ci")?;
+                    let results = svc.ingest_ci_check_event(
+                        repo,
+                        r.get("prNumber").and_then(Value::as_u64),
+                        check_name,
+                        r.get("attempt").and_then(Value::as_u64).unwrap_or(1),
+                        r.get("stateVersion")
+                            .and_then(Value::as_str)
+                            .unwrap_or("v1"),
+                        r.get("isFailureOrDelta")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false),
+                        r.get("reportSummary")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_string(),
+                    );
+                    Ok(json!({
+                        "matchedCount": results.len(),
+                        "decisions": results.iter().map(|res| format!("{:?}", res.decision)).collect::<Vec<_>>(),
+                    }))
+                }
+                "tick_due" => {
+                    let fired = svc.tick_due_check_backs().await;
+                    let delivered = svc.flush_pending_outbound_deliveries().await;
+                    Ok(json!({ "firedCheckBacks": fired, "flushedDeliveries": delivered }))
                 }
                 other => Err(format!("unknown trigger action '{other}'")),
             }

@@ -1578,15 +1578,53 @@ async fn init_cron_service(
     scheduler: Arc<openbitfun_core::agentic::coordination::DialogScheduler>,
     event_router: Arc<openbitfun_core::agentic::events::EventRouter>,
 ) -> anyhow::Result<()> {
-    let cron_service =
-        openbitfun_core::service::cron::CronService::new(path_manager, coordinator, scheduler)
-            .await
-            .map_err(|e| anyhow::anyhow!("Failed to initialize cron service: {}", e))?;
+    let cron_service = openbitfun_core::service::cron::CronService::new(
+        path_manager,
+        coordinator.clone(),
+        scheduler.clone(),
+    )
+    .await
+    .map_err(|e| anyhow::anyhow!("Failed to initialize cron service: {}", e))?;
     openbitfun_core::service::cron::set_global_cron_service(cron_service.clone());
     let cron_subscriber = Arc::new(openbitfun_core::service::cron::CronEventSubscriber::new(
         cron_service.clone(),
     ));
     event_router.subscribe_internal("cron_jobs".to_string(), cron_subscriber);
+
+    // Initialize Assistant Bot 2.0.X host orchestration, subscribe to live turn events,
+    // migrate legacy assistants/cron jobs on startup, and start background check-back/delivery loop.
+    if let Ok(bot_svc) =
+        openbitfun_core::service::assistant_bot::initialize_global_assistant_bot_service("desktop")
+    {
+        if let Some(ws_svc) = openbitfun_core::service::workspace::get_global_workspace_service() {
+            bot_svc.attach_runtime(
+                openbitfun_core::service::assistant_bot::AssistantBotRuntimeHandles::new(
+                    coordinator.clone(),
+                    scheduler.clone(),
+                    ws_svc.clone(),
+                ),
+            );
+            let bot_for_boot = bot_svc.clone();
+            tokio::spawn(async move {
+                let _ = bot_for_boot
+                    .bootstrap_from_workspace_service(
+                        &ws_svc,
+                        openbitfun_product_domains::assistant_bot::AssistantScope::LocalProfile {
+                            profile_id: "default".to_string(),
+                        },
+                        "desktop",
+                    )
+                    .await;
+            });
+        }
+        let bot_subscriber = Arc::new(
+            openbitfun_core::service::assistant_bot::AssistantBotEventSubscriber::new(
+                bot_svc.clone(),
+            ),
+        );
+        event_router.subscribe_internal("assistant_bot".to_string(), bot_subscriber);
+        bot_svc.start_background_loop();
+    }
     {
         let cron_service_for_fallback = cron_service.clone();
         // Desktop cron runs can emit FlowChat events immediately. Prefer the

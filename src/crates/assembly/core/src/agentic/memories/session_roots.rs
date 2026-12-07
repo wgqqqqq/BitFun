@@ -52,7 +52,27 @@ pub(super) async fn collect_local_session_storage_roots() -> Vec<LocalSessionSto
 }
 
 fn workspace_is_local_memory_source(ws: &WorkspaceInfo) -> bool {
-    ws.workspace_kind != WorkspaceKind::Remote
+    if ws.workspace_kind == WorkspaceKind::Remote {
+        return false;
+    }
+    // Under Assistant Bot 2.0.X, assistant-private session facts are scoped per-assistant
+    // inside `AssistantBotService` rather than merged into the global cross-assistant root.
+    if ws.workspace_kind == WorkspaceKind::Assistant {
+        #[cfg(feature = "assistant-bot")]
+        if let Some(bot_svc) = crate::service::assistant_bot::get_global_assistant_bot_service() {
+            let has_migrated_assistant = bot_svc.store().read(|db| {
+                db.assistants.values().any(|a| {
+                    a.authorized_workspaces
+                        .iter()
+                        .any(|w| w.workspace_id == ws.id && w.is_assistant_home)
+                })
+            });
+            if has_migrated_assistant {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 async fn local_session_storage_dir_for_workspace(ws: &WorkspaceInfo) -> Option<PathBuf> {

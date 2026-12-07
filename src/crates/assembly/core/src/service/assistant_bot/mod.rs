@@ -4,8 +4,18 @@
 //! opens the exact same primary chat, task delegations, handoffs, triggers, approvals,
 //! scoped memories, demo learning workflows, and desktop takeover state.
 
+pub mod decision_router;
+#[cfg(all(feature = "agent-runtime", feature = "workspace-runtime"))]
+pub mod runtime_executor;
+pub mod scheduler_loop;
+#[cfg(test)]
+mod tests;
+
 use std::path::PathBuf;
-use std::sync::{Arc, OnceLock};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc, OnceLock,
+};
 
 use anyhow::Result;
 use openbitfun_events::EventEmitter;
@@ -14,16 +24,33 @@ pub use openbitfun_services_integrations::assistant_bot::{
     AssistantBotStore, AssistantInboxProjection, MigrationRunMode, RunReportResult,
     SendMessageOutcome, SendTopicMessageInput, StartRunOutcome, TriggerIngestResult,
 };
+use tokio::sync::Notify;
+
+pub use decision_router::infer_group_candidate_with_decision_model;
+#[cfg(all(feature = "agent-runtime", feature = "workspace-runtime"))]
+pub use runtime_executor::{
+    ActiveRunTracker, ActiveTurnRunBinding, AssistantBotEventSubscriber,
+    AssistantBotRuntimeHandles, LiveRunDispatchOutcome, ASSISTANT_BOT_GENERATION_METADATA_KEY,
+    ASSISTANT_BOT_RUN_ID_METADATA_KEY, ASSISTANT_BOT_TASK_ID_METADATA_KEY,
+};
+pub use scheduler_loop::ASSISTANT_BOT_DELIVERY_EVENT;
 
 /// Event emitted on the host event stream whenever assistant-bot state changes.
 pub const ASSISTANT_BOT_CHANGED_EVENT: &str = "assistant_bot://changed";
 
 static GLOBAL_ASSISTANT_BOT_SERVICE: OnceLock<Arc<AssistantBotService>> = OnceLock::new();
 
-/// Host-owned Assistant Bot service wrapping the crash-safe `AssistantBotStore`.
+/// Host-owned Assistant Bot service wrapping the crash-safe `AssistantBotStore`
+/// and bridging live Agent Runtime execution, decision routing, and background scheduling.
 pub struct AssistantBotService {
     store: AssistantBotStore,
     emitter: OnceLock<Arc<dyn EventEmitter>>,
+    #[cfg(all(feature = "agent-runtime", feature = "workspace-runtime"))]
+    runtime_handles: OnceLock<AssistantBotRuntimeHandles>,
+    #[cfg(all(feature = "agent-runtime", feature = "workspace-runtime"))]
+    tracker: ActiveRunTracker,
+    wakeup: Notify,
+    loop_started: AtomicBool,
 }
 
 impl AssistantBotService {
@@ -33,6 +60,12 @@ impl AssistantBotService {
         Ok(Self {
             store,
             emitter: OnceLock::new(),
+            #[cfg(all(feature = "agent-runtime", feature = "workspace-runtime"))]
+            runtime_handles: OnceLock::new(),
+            #[cfg(all(feature = "agent-runtime", feature = "workspace-runtime"))]
+            tracker: ActiveRunTracker::default(),
+            wakeup: Notify::new(),
+            loop_started: AtomicBool::new(false),
         })
     }
 
@@ -49,6 +82,48 @@ impl AssistantBotService {
         let _ = self.emitter.set(emitter);
     }
 
+    pub(crate) fn emitter_arc(&self) -> Option<Arc<dyn EventEmitter>> {
+        self.emitter.get().cloned()
+    }
+
+    /// Attach live runtime handles (Coordinator + DialogScheduler + WorkspaceService).
+    #[cfg(all(feature = "agent-runtime", feature = "workspace-runtime"))]
+    pub fn attach_runtime(&self, handles: AssistantBotRuntimeHandles) {
+        let _ = self.runtime_handles.set(handles);
+    }
+
+    #[cfg(all(feature = "agent-runtime", feature = "workspace-runtime"))]
+    pub fn runtime_handles(&self) -> Option<&AssistantBotRuntimeHandles> {
+        self.runtime_handles.get()
+    }
+
+    #[cfg(all(feature = "agent-runtime", feature = "workspace-runtime"))]
+    pub fn tracker(&self) -> &ActiveRunTracker {
+        &self.tracker
+    }
+
+    pub(crate) fn notify_background_loop(&self) {
+        self.wakeup.notify_one();
+    }
+
+    pub(crate) fn background_loop_started(&self) -> bool {
+        self.loop_started.swap(true, Ordering::SeqCst)
+    }
+
+    pub(crate) async fn wakeup_notified(&self) {
+        self.wakeup.notified().await;
+    }
+
+    pub fn local_device_id(&self) -> String {
+        self.store.read(|db| {
+            if db.local_device_id.is_empty() {
+                "local".to_string()
+            } else {
+                db.local_device_id.clone()
+            }
+        })
+    }
+
     pub fn store(&self) -> &AssistantBotStore {
         &self.store
     }
@@ -58,7 +133,7 @@ impl AssistantBotService {
         AssistantCapabilitySet::current_full()
     }
 
-    fn emit_change(&self, kind: &str, id: Option<&str>) {
+    pub(crate) fn emit_change(&self, kind: &str, id: Option<&str>) {
         if let Some(emitter) = self.emitter.get() {
             let payload = serde_json::json!({
                 "kind": kind,
@@ -185,6 +260,31 @@ impl AssistantBotService {
         Ok((profile, topic))
     }
 
+    /// Send a topic message; for unmentioned group chat messages without an explicit
+    /// `decision_model_choice`, invokes `infer_group_candidate_with_decision_model` bounded
+    /// to authorized online members before persisting & routing.
+    pub async fn send_topic_message_with_routing(
+        &self,
+        mut input: SendTopicMessageInput,
+    ) -> Result<SendMessageOutcome> {
+        if input.mentions.is_empty() && input.decision_model_choice.is_none() {
+            if let Some(topic) = self.store.get_topic(&input.topic_id) {
+                if topic.kind == TopicKind::GroupChat {
+                    let candidates: Vec<AssistantProfile> = topic
+                        .member_assistant_ids
+                        .iter()
+                        .filter(|id| input.online_assistant_ids.iter().any(|o| o == *id))
+                        .filter_map(|id| self.store.get_assistant(id))
+                        .collect();
+                    input.decision_model_choice =
+                        infer_group_candidate_with_decision_model(&topic, &input.body, &candidates)
+                            .await;
+                }
+            }
+        }
+        self.send_topic_message(input)
+    }
+
     pub fn send_topic_message(&self, input: SendTopicMessageInput) -> Result<SendMessageOutcome> {
         let outcome = self.store.send_topic_message(input)?;
         self.emit_change("message", Some(&outcome.message.id));
@@ -220,6 +320,14 @@ impl AssistantBotService {
         explicit_report_summary: Option<String>,
         artifacts: Vec<ArtifactRef>,
     ) -> Result<RunReportResult> {
+        #[cfg(all(feature = "agent-runtime", feature = "workspace-runtime"))]
+        if explicit_report_summary
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|s| !s.is_empty())
+        {
+            self.tracker.mark_explicit_report_submitted(run_id);
+        }
         let res = self
             .store
             .submit_run_report(run_id, explicit_report_summary, artifacts)?;
@@ -250,6 +358,7 @@ impl AssistantBotService {
             report_summary,
             channels,
         )?;
+        self.notify_background_loop();
         self.emit_change("trigger_occurrence", Some(trigger_id));
         Ok(res)
     }
@@ -282,6 +391,122 @@ impl AssistantBotService {
     ) -> AssistantInboxProjection {
         self.store.project_inbox(assistant_id, task_id)
     }
+
+    /// Read bytes of an already permission-checked `ArtifactRef` from the host's artifact storage
+    /// (`<store_root>/artifacts/<sanitized_artifact_id>`), capped at 4 MiB and base64-encoded for OBP.
+    pub fn read_authorized_artifact_base64(&self, artifact: &ArtifactRef) -> Result<String> {
+        const MAX_ARTIFACT_BYTES: usize = 4 * 1024 * 1024;
+        if artifact.revoked {
+            return Err(anyhow::anyhow!(
+                "artifact '{}' has been revoked",
+                artifact.artifact_id
+            ));
+        }
+        let safe_id: String = artifact
+            .artifact_id
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-' || *c == '.')
+            .collect();
+        if safe_id.is_empty() || safe_id.contains("..") {
+            return Err(anyhow::anyhow!("invalid artifact id"));
+        }
+        let path = self.store.root_dir().join("artifacts").join(&safe_id);
+        let bytes = std::fs::read(&path).map_err(|e| {
+            anyhow::anyhow!(
+                "artifact payload '{}' is not available on this host ({}): {}",
+                artifact.artifact_id,
+                artifact.source_device_id,
+                e
+            )
+        })?;
+        if bytes.len() > MAX_ARTIFACT_BYTES {
+            return Err(anyhow::anyhow!(
+                "artifact '{}' exceeds 4 MiB inline transfer limit",
+                artifact.artifact_id
+            ));
+        }
+        Ok(encode_base64_standard(&bytes))
+    }
+
+    /// Persist artifact bytes into `<store_root>/artifacts/<safe_id>` so mobile/desktop can fetch them over OBP.
+    pub fn write_artifact_payload(&self, artifact_id: &str, bytes: &[u8]) -> Result<PathBuf> {
+        let safe_id: String = artifact_id
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-' || *c == '.')
+            .collect();
+        if safe_id.is_empty() || safe_id.contains("..") {
+            return Err(anyhow::anyhow!("invalid artifact id"));
+        }
+        let dir = self.store.root_dir().join("artifacts");
+        std::fs::create_dir_all(&dir)?;
+        let path = dir.join(safe_id);
+        std::fs::write(&path, bytes)?;
+        Ok(path)
+    }
+
+    /// Capture a live browser or desktop interaction into any currently active
+    /// `DemoRecordingSession` on this host, rejecting raw plaintext secrets.
+    pub fn capture_active_demo_step(
+        &self,
+        kind: DemoStepKind,
+        target_app_or_origin: impl Into<String>,
+        description: impl Into<String>,
+        command_or_selector: Option<String>,
+        credential_ref_id: Option<String>,
+        contains_raw_secret: bool,
+    ) -> Result<Option<DemoRecordingSession>> {
+        let active = self.store.read(|db| {
+            db.demo_recordings
+                .values()
+                .find(|r| r.status == DemoRecordingStatus::Recording)
+                .map(|r| (r.recording_id.clone(), r.steps.len() as u32 + 1))
+        });
+        let Some((recording_id, next_order)) = active else {
+            return Ok(None);
+        };
+        let step = DemoStep {
+            step_id: format!("step_{}", &uuid::Uuid::new_v4().simple().to_string()[..10]),
+            order: next_order,
+            kind,
+            target_app_or_origin: target_app_or_origin.into(),
+            description: description.into(),
+            command_or_selector,
+            credential_ref_id,
+            is_external_write: matches!(kind, DemoStepKind::ExternalWrite),
+            failure_branch: None,
+            deleted_by_user: false,
+            recorded_at_ms: chrono::Utc::now().timestamp_millis(),
+        };
+        let updated = self
+            .store
+            .record_demo_step(&recording_id, step, contains_raw_secret)?;
+        self.emit_change("demo_step_captured", Some(&recording_id));
+        Ok(Some(updated))
+    }
+}
+
+fn encode_base64_standard(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((triple >> 18) & 0x3F) as usize] as char);
+        out.push(TABLE[((triple >> 12) & 0x3F) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(TABLE[((triple >> 6) & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(TABLE[(triple & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
 }
 
 /// Initialize the process-wide `AssistantBotService` if not already set.

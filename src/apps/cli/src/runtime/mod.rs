@@ -35,10 +35,11 @@ pub(crate) async fn initialize_scheduled_jobs(
         set_global_cron_service, CronEventSubscriber, CronService,
     };
 
+    let scheduler = ensure_product_dialog_scheduler(agentic_system);
     let cron = CronService::new(
         openbitfun_core::infrastructure::try_get_path_manager_arc()?,
         agentic_system.coordinator.clone(),
-        ensure_product_dialog_scheduler(agentic_system),
+        scheduler.clone(),
     )
     .await
     .context("Failed to initialize CLI scheduled jobs")?;
@@ -47,6 +48,39 @@ pub(crate) async fn initialize_scheduled_jobs(
         CronEventSubscriber::new(cron.clone()),
     );
     set_global_cron_service(cron.clone());
+
+    if let Ok(bot_svc) =
+        openbitfun_core::service::assistant_bot::initialize_global_assistant_bot_service("cli-host")
+    {
+        if let Some(ws_svc) = openbitfun_core::service::workspace::get_global_workspace_service() {
+            bot_svc.attach_runtime(
+                openbitfun_core::service::assistant_bot::AssistantBotRuntimeHandles::new(
+                    agentic_system.coordinator.clone(),
+                    scheduler,
+                    ws_svc.clone(),
+                ),
+            );
+            let bot_for_boot = bot_svc.clone();
+            tokio::spawn(async move {
+                let _ = bot_for_boot
+                    .bootstrap_from_workspace_service(
+                        &ws_svc,
+                        openbitfun_product_domains::assistant_bot::AssistantScope::LocalProfile {
+                            profile_id: "default".to_string(),
+                        },
+                        "cli-host",
+                    )
+                    .await;
+            });
+        }
+        agentic_system.coordinator.subscribe_internal(
+            "assistant_bot".to_string(),
+            openbitfun_core::service::assistant_bot::AssistantBotEventSubscriber::new(
+                bot_svc.clone(),
+            ),
+        );
+        bot_svc.start_background_loop();
+    }
     Ok(cron)
 }
 

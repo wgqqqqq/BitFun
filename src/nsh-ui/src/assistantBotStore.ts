@@ -203,9 +203,64 @@ export const botInboxNotifications = signal<NotificationRecordView[]>([]);
 export const botPendingApprovals = signal<ApprovalRecordView[]>([]);
 export const botTakeoverActive = signal(false);
 
-export const botActiveTab = signal<"chat" | "tasks" | "triggers" | "inbox">("chat");
+export interface MemoryEntryView {
+  id: string;
+  title: string;
+  content: string;
+  scope: { kind: string; assistantId?: string; topicId?: string; projectId?: string };
+  sharingRevoked?: boolean;
+  forgotten?: boolean;
+  createdAtMs: number;
+}
+
+export interface DemoStepView {
+  stepId: string;
+  actionKind: string;
+  targetSummary: string;
+  parameterizedArgs: Record<string, string>;
+  redacted: boolean;
+}
+
+export interface DemoRecordingView {
+  recordingId: string;
+  title: string;
+  deviceId: string;
+  status: string;
+  steps: DemoStepView[];
+}
+
+export interface SkillDraftView {
+  draftId: string;
+  title: string;
+  dryRunPassed: boolean;
+  persistentGrantApproved: boolean;
+  steps: Array<{ stepId: string; summary: string; actionKind: string }>;
+}
+
+export interface PublishedRoutineView {
+  routineId: string;
+  version: number;
+  title: string;
+  assistantId: string;
+}
+
+export interface ArtifactPreviewView {
+  artifactId: string;
+  title: string;
+  mediaType: string;
+  contentBase64: string;
+}
+
+export const botActiveTab = signal<"chat" | "tasks" | "triggers" | "routines" | "memory" | "inbox">("chat");
 export const botDraftInput = signal("");
+export const botSelectedMentions = signal<string[]>([]);
 export const botSupplementTaskId = signal<string | null>(null);
+export const botNewGroupTitle = signal("");
+export const botArtifactPreview = signal<ArtifactPreviewView | null>(null);
+export const botMemories = signal<MemoryEntryView[]>([]);
+export const botDemoRecording = signal<DemoRecordingView | null>(null);
+export const botSkillDraft = signal<SkillDraftView | null>(null);
+export const botPublishedRoutines = signal<PublishedRoutineView[]>([]);
 
 export const activeTopicCombinedMessages = computed<TopicMessageView[]>(() => {
   const topicId = activeBotTopic()?.id;
@@ -549,5 +604,304 @@ export async function toggleDesktopHumanTakeover(
   } catch (error) {
     botError.set(errMsg(error));
     return false;
+  }
+}
+
+/** Handoff an active task to another specialist assistant (bumps ownership generation). */
+export async function handoffBotTask(
+  taskId: string,
+  toAssistantId: string,
+  brief: string,
+  authorizedArtifactIds: string[] = [],
+  invokeOpts?: InvokeCommandOptions,
+): Promise<TaskRecordView | null> {
+  try {
+    const res = await invokeCommand<Record<string, unknown>>(
+      "assistant_bot_handoff_task",
+      {
+        taskId,
+        fromActor: { kind: "user", deviceId: "controller" },
+        toAssistantId,
+        brief,
+        authorizedArtifactIds,
+        targetOnline: true,
+      },
+      invokeOpts,
+    );
+    const task = res.task as TaskRecordView;
+    activeBotTasks.update(list => list.map(t => (t.id === task.id ? task : t)));
+    return task;
+  } catch (error) {
+    botError.set(errMsg(error));
+    return null;
+  }
+}
+
+/** Start a run on the host (with `executeNow: true` to dispatch onto live Claw/ACP). */
+export async function startBotRun(
+  taskId: string,
+  opts: { targetDeviceId?: string; executeNow?: boolean; requireExplicitReport?: boolean } = {},
+  invokeOpts?: InvokeCommandOptions,
+): Promise<Record<string, unknown> | null> {
+  try {
+    const res = await invokeCommand<Record<string, unknown>>(
+      "assistant_bot_start_run",
+      {
+        taskId,
+        targetDeviceId: opts.targetDeviceId,
+        executeNow: opts.executeNow ?? true,
+        requireExplicitReport: opts.requireExplicitReport ?? false,
+      },
+      invokeOpts,
+    );
+    const topic = activeBotTopic();
+    if (topic) await loadTopicView(topic.id, invokeOpts);
+    return res;
+  } catch (error) {
+    botError.set(errMsg(error));
+    return null;
+  }
+}
+
+/** Fetch permission-scoped artifact bytes over OBP for inline preview. */
+export async function previewBotArtifact(
+  artifact: ArtifactRefView,
+  topicId?: string,
+  invokeOpts?: InvokeCommandOptions,
+): Promise<ArtifactPreviewView | null> {
+  try {
+    const res = await invokeCommand<Record<string, unknown>>(
+      "assistant_bot_artifact",
+      {
+        action: "read_bytes",
+        artifactId: artifact.artifactId,
+        topicId: topicId ?? activeBotTopic()?.id,
+      },
+      invokeOpts,
+    );
+    const preview: ArtifactPreviewView = {
+      artifactId: artifact.artifactId,
+      title: artifact.title,
+      mediaType: artifact.mediaType,
+      contentBase64: String(res.contentBase64 ?? ""),
+    };
+    botArtifactPreview.set(preview);
+    return preview;
+  } catch (error) {
+    botError.set(errMsg(error));
+    return null;
+  }
+}
+
+/** Revoke further access to a shared artifact reference. */
+export async function revokeBotArtifact(
+  artifactId: string,
+  invokeOpts?: InvokeCommandOptions,
+): Promise<boolean> {
+  try {
+    await invokeCommand(
+      "assistant_bot_artifact",
+      { action: "revoke", artifactId },
+      invokeOpts,
+    );
+    if (botArtifactPreview()?.artifactId === artifactId) {
+      botArtifactPreview.set(null);
+    }
+    botNotice.set(`Artifact ${artifactId} access revoked.`);
+    return true;
+  } catch (error) {
+    botError.set(errMsg(error));
+    return false;
+  }
+}
+
+/** Query scoped memories authorized for the active assistant/topic context. */
+export async function refreshBotMemories(
+  assistantId?: string,
+  topicId?: string,
+  invokeOpts?: InvokeCommandOptions,
+): Promise<void> {
+  const aid = assistantId ?? botPrimaryAssistantId() ?? botAssistants()[0]?.id;
+  if (!aid) return;
+  try {
+    const res = await invokeCommand<Record<string, unknown>>(
+      "assistant_bot_memory",
+      {
+        action: "query",
+        context: {
+          callerAssistantId: aid,
+          topicId: topicId ?? activeBotTopic()?.id ?? null,
+          projectId: null,
+        },
+        checkpoint: "primary_chat",
+      },
+      invokeOpts,
+    );
+    botMemories.set((res.memories as MemoryEntryView[]) ?? []);
+  } catch (error) {
+    if (!isCommandUnavailable(error)) botError.set(errMsg(error));
+  }
+}
+
+export async function forgetBotMemory(
+  memoryId: string,
+  invokeOpts?: InvokeCommandOptions,
+): Promise<void> {
+  try {
+    await invokeCommand(
+      "assistant_bot_memory",
+      { action: "forget", memoryId },
+      invokeOpts,
+    );
+    botMemories.update(list => list.filter(m => m.id !== memoryId));
+  } catch (error) {
+    botError.set(errMsg(error));
+  }
+}
+
+export async function revokeBotMemorySharing(
+  memoryId: string,
+  invokeOpts?: InvokeCommandOptions,
+): Promise<void> {
+  try {
+    await invokeCommand(
+      "assistant_bot_memory",
+      { action: "revoke_sharing", memoryId },
+      invokeOpts,
+    );
+    botMemories.update(list =>
+      list.map(m => (m.id === memoryId ? { ...m, sharingRevoked: true } : m)),
+    );
+  } catch (error) {
+    botError.set(errMsg(error));
+  }
+}
+
+/** Demonstration Learning -> Editable SkillDraft -> Dry-Run & Grant -> Versioned Routine. */
+export async function startDemoRecording(
+  title: string,
+  invokeOpts?: InvokeCommandOptions,
+): Promise<DemoRecordingView | null> {
+  try {
+    const res = await invokeCommand<Record<string, unknown>>(
+      "assistant_bot_demo_routine",
+      { action: "start_recording", title, allowedScopes: ["browser:demo"] },
+      invokeOpts,
+    );
+    const rec = res.recording as DemoRecordingView;
+    botDemoRecording.set(rec);
+    return rec;
+  } catch (error) {
+    botError.set(errMsg(error));
+    return null;
+  }
+}
+
+export async function stopDemoRecording(
+  recordingId: string,
+  invokeOpts?: InvokeCommandOptions,
+): Promise<DemoRecordingView | null> {
+  try {
+    const res = await invokeCommand<Record<string, unknown>>(
+      "assistant_bot_demo_routine",
+      { action: "stop_recording", recordingId },
+      invokeOpts,
+    );
+    const rec = res.recording as DemoRecordingView;
+    botDemoRecording.set(rec);
+    return rec;
+  } catch (error) {
+    botError.set(errMsg(error));
+    return null;
+  }
+}
+
+export async function deleteDemoStep(
+  recordingId: string,
+  stepId: string,
+  invokeOpts?: InvokeCommandOptions,
+): Promise<DemoRecordingView | null> {
+  try {
+    const res = await invokeCommand<Record<string, unknown>>(
+      "assistant_bot_demo_routine",
+      { action: "delete_step", recordingId, stepId },
+      invokeOpts,
+    );
+    const rec = res.recording as DemoRecordingView;
+    botDemoRecording.set(rec);
+    return rec;
+  } catch (error) {
+    botError.set(errMsg(error));
+    return null;
+  }
+}
+
+export async function synthesizeSkillDraft(
+  recordingId: string,
+  invokeOpts?: InvokeCommandOptions,
+): Promise<SkillDraftView | null> {
+  try {
+    const res = await invokeCommand<Record<string, unknown>>(
+      "assistant_bot_demo_routine",
+      { action: "synthesize_draft", recordingId },
+      invokeOpts,
+    );
+    const draft = res.draft as SkillDraftView;
+    botSkillDraft.set(draft);
+    return draft;
+  } catch (error) {
+    botError.set(errMsg(error));
+    return null;
+  }
+}
+
+export async function approveDraftDryRunAndGrant(
+  draftId: string,
+  invokeOpts?: InvokeCommandOptions,
+): Promise<SkillDraftView | null> {
+  try {
+    const res = await invokeCommand<Record<string, unknown>>(
+      "assistant_bot_demo_routine",
+      {
+        action: "update_draft",
+        draftId,
+        dryRunPassed: true,
+        persistentGrantApproved: true,
+      },
+      invokeOpts,
+    );
+    const draft = res.draft as SkillDraftView;
+    botSkillDraft.set(draft);
+    return draft;
+  } catch (error) {
+    botError.set(errMsg(error));
+    return null;
+  }
+}
+
+export async function publishSkillRoutine(
+  draftId: string,
+  assistantId: string,
+  replyTopicId: string,
+  invokeOpts?: InvokeCommandOptions,
+): Promise<PublishedRoutineView | null> {
+  try {
+    const res = await invokeCommand<Record<string, unknown>>(
+      "assistant_bot_demo_routine",
+      {
+        action: "publish_routine",
+        draftId,
+        assistantId,
+        replyTopicId,
+        grantedPermissions: ["browser:demo"],
+      },
+      invokeOpts,
+    );
+    const routine = res.routine as PublishedRoutineView;
+    botPublishedRoutines.update(list => [...list, routine]);
+    return routine;
+  } catch (error) {
+    botError.set(errMsg(error));
+    return null;
   }
 }

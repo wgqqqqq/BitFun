@@ -98,6 +98,9 @@ pub struct AssistantBotSendMessageRequest {
     pub decision_model_choice: Option<AssistantId>,
     #[serde(default)]
     pub online_assistant_ids: Vec<AssistantId>,
+    /// When true (default), immediately start a run and dispatch it onto the live host runtime.
+    #[serde(default = "default_true")]
+    pub execute_now: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -128,6 +131,10 @@ pub struct AssistantBotStartRunRequest {
     pub backing_job_id: Option<String>,
     pub routine_id: Option<String>,
     pub routine_version: Option<u64>,
+    #[serde(default = "default_true")]
+    pub execute_now: bool,
+    #[serde(default)]
+    pub require_explicit_report: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -142,7 +149,7 @@ pub struct AssistantBotSubmitRunReportRequest {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AssistantBotArtifactRequest {
-    pub action: String, // "fetch" | "revoke"
+    pub action: String, // "fetch" | "read_bytes" | "revoke"
     pub artifact_id: String,
     pub topic_id: Option<String>,
     pub assistant_id: Option<String>,
@@ -151,7 +158,7 @@ pub struct AssistantBotArtifactRequest {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AssistantBotTriggerRequest {
-    pub action: String, // "list" | "register" | "set_state" | "ingest"
+    pub action: String, // "list" | "register" | "set_state" | "ingest" | "ingest_ci" | "tick_due"
     pub trigger: Option<TriggerSpec>,
     pub trigger_id: Option<String>,
     pub state: Option<TriggerState>,
@@ -165,6 +172,11 @@ pub struct AssistantBotTriggerRequest {
     pub report_summary: Option<String>,
     #[serde(default)]
     pub channels: Vec<DeliveryChannel>,
+    pub repo: Option<String>,
+    pub pr_number: Option<u64>,
+    pub check_name: Option<String>,
+    pub attempt: Option<u64>,
+    pub state_version: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -441,24 +453,44 @@ pub async fn assistant_bot_send_message(
         request.online_assistant_ids
     };
     let outcome = svc
-        .send_topic_message(SendTopicMessageInput {
+        .send_topic_message_with_routing(SendTopicMessageInput {
             topic_id: request.topic_id,
             client_message_id: request.client_message_id,
             sender: request.sender,
             body: request.body,
             mentions: request.mentions,
             intent: request.intent,
-            target_device_id: request.target_device_id,
+            target_device_id: request.target_device_id.clone(),
             completion_criteria: request.completion_criteria,
             decision_model_choice: request.decision_model_choice,
             online_assistant_ids: online,
         })
+        .await
         .map_err(|e| e.to_string())?;
+
+    let mut live_dispatch = Value::Null;
+    if request.execute_now && !outcome.deduplicated {
+        if let Some(ref task) = outcome.task {
+            let target_device = request
+                .target_device_id
+                .or_else(|| task.target_device_id.clone())
+                .unwrap_or_else(|| local_device_id(&svc));
+            if let Ok(StartRunOutcome::Started(run)) =
+                svc.start_run(&task.id, target_device, None, None, None, None, None)
+            {
+                if let Ok(dispatched) = svc.dispatch_run_live(&run, task, false).await {
+                    live_dispatch = serde_json::to_value(dispatched).unwrap_or(Value::Null);
+                }
+            }
+        }
+    }
+
     Ok(json!({
         "message": outcome.message,
         "deduplicated": outcome.deduplicated,
         "routeDecision": format!("{:?}", outcome.route_decision),
         "task": outcome.task,
+        "liveDispatch": live_dispatch,
         "revision": svc.store().revision(),
     }))
 }
@@ -485,7 +517,8 @@ pub async fn assistant_bot_handoff_task(
 
 // @backend-command
 pub async fn assistant_bot_start_run(
-    _state: State<'_, AppState>,
+    state: State<'_, AppState>,
+    app_handle: crate::host::HostHandle,
     request: AssistantBotStartRunRequest,
 ) -> Result<Value, String> {
     let svc = service()?;
@@ -502,7 +535,102 @@ pub async fn assistant_bot_start_run(
         )
         .map_err(|e| e.to_string())?
     {
-        StartRunOutcome::Started(run) => Ok(json!({ "outcome": "started", "run": run })),
+        StartRunOutcome::Started(run) => {
+            let mut live_dispatch = Value::Null;
+            if request.execute_now {
+                if let Some(task) = svc.store().get_task(&request.task_id) {
+                    match svc
+                        .dispatch_run_live(&run, &task, request.require_explicit_report)
+                        .await
+                    {
+                        Ok(
+                            ref dispatched @ openbitfun_core::service::assistant_bot::LiveRunDispatchOutcome::AcpExecutionReady {
+                                ref session_id,
+                                ref agent_id,
+                                ref workspace_id,
+                                ref workspace_path,
+                                ref prompt,
+                            },
+                        ) => {
+                            let mut payload =
+                                serde_json::to_value(dispatched).unwrap_or(Value::Null);
+                            if state.acp_client_service.is_some() {
+                                let turn_id = format!(
+                                    "ab_acp_{}",
+                                    &uuid::Uuid::new_v4().simple().to_string()[..12]
+                                );
+                                let acp_req = crate::api::acp_client_api::StartAcpDialogTurnRequest {
+                                    session_id: session_id.clone(),
+                                    client_id: agent_id.clone(),
+                                    user_input: prompt.clone(),
+                                    original_user_input: Some(task.objective.clone()),
+                                    image_contexts: None,
+                                    user_message_metadata: Some(json!({
+                                        "assistant_bot_task_id": task.id,
+                                        "assistant_bot_run_id": run.run_id,
+                                        "assistant_bot_ownership_generation": run.ownership_generation,
+                                    })),
+                                    turn_id: turn_id.clone(),
+                                    workspace_id: Some(workspace_id.clone()),
+                                    workspace_path: Some(workspace_path.clone()),
+                                    remote_connection_id: None,
+                                    remote_ssh_host: None,
+                                    timeout_seconds: None,
+                                };
+                                match crate::api::acp_client_api::dispatch_acp_dialog_turn(
+                                    state.inner(),
+                                    app_handle,
+                                    acp_req,
+                                )
+                                .await
+                                {
+                                    Ok(()) => {
+                                        if let Some(obj) = payload.as_object_mut() {
+                                            obj.insert(
+                                                "acpDispatched".to_string(),
+                                                Value::Bool(true),
+                                            );
+                                            obj.insert(
+                                                "turnId".to_string(),
+                                                Value::String(turn_id),
+                                            );
+                                        }
+                                    }
+                                    Err(err) => {
+                                        if let Some(obj) = payload.as_object_mut() {
+                                            obj.insert(
+                                                "acpDispatched".to_string(),
+                                                Value::Bool(false),
+                                            );
+                                            obj.insert(
+                                                "acpDispatchError".to_string(),
+                                                Value::String(err),
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                            live_dispatch = payload;
+                        }
+                        Ok(dispatched) => {
+                            live_dispatch =
+                                serde_json::to_value(dispatched).unwrap_or(Value::Null);
+                        }
+                        Err(err) => {
+                            live_dispatch = json!({
+                                "kind": "dispatch_error",
+                                "error": err.to_string(),
+                            });
+                        }
+                    }
+                }
+            }
+            Ok(json!({
+                "outcome": "started",
+                "run": run,
+                "liveDispatch": live_dispatch,
+            }))
+        }
         StartRunOutcome::WaitingForDevice {
             task,
             device_id,
@@ -554,6 +682,23 @@ pub async fn assistant_bot_artifact(
                 )
                 .map_err(|e| e.to_string())?;
             Ok(json!({ "artifact": artifact }))
+        }
+        "read_bytes" => {
+            let artifact = svc
+                .store()
+                .fetch_artifact_for_caller(
+                    &request.artifact_id,
+                    request.topic_id.as_deref(),
+                    request.assistant_id.as_deref(),
+                )
+                .map_err(|e| e.to_string())?;
+            let content_base64 = svc
+                .read_authorized_artifact_base64(&artifact)
+                .map_err(|e| e.to_string())?;
+            Ok(json!({
+                "artifact": artifact,
+                "contentBase64": content_base64,
+            }))
         }
         "revoke" => {
             let artifact = svc
@@ -622,6 +767,32 @@ pub async fn assistant_bot_manage_trigger(
                 "occurrence": res.occurrence,
                 "notification": res.notification,
             }))
+        }
+        "ingest_ci" => {
+            let repo = request
+                .repo
+                .ok_or_else(|| "repo is required for ingest_ci".to_string())?;
+            let check_name = request
+                .check_name
+                .ok_or_else(|| "checkName is required for ingest_ci".to_string())?;
+            let results = svc.ingest_ci_check_event(
+                &repo,
+                request.pr_number,
+                &check_name,
+                request.attempt.unwrap_or(1),
+                request.state_version.as_deref().unwrap_or("v1"),
+                request.is_failure_or_delta,
+                request.report_summary.unwrap_or_default(),
+            );
+            Ok(json!({
+                "matchedCount": results.len(),
+                "decisions": results.iter().map(|r| format!("{:?}", r.decision)).collect::<Vec<_>>(),
+            }))
+        }
+        "tick_due" => {
+            let fired = svc.tick_due_check_backs().await;
+            let delivered = svc.flush_pending_outbound_deliveries().await;
+            Ok(json!({ "firedCheckBacks": fired, "flushedDeliveries": delivered }))
         }
         other => Err(format!("unknown trigger action '{other}'")),
     }

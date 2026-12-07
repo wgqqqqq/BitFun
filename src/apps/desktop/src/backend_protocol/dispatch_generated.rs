@@ -2050,6 +2050,7 @@ fn command_assistant_bot_start_run(host: &Arc<NativeHost>, args: Value) -> Dispa
     Box::pin(async move {
         let result = crate::assistant_bot_start_run(
             host.command_state("assistant_bot_start_run")?,
+            HostHandle::new(Arc::clone(host)),
             arg(&args, "request", "assistant_bot_start_run")?,
         ).await;
         CommandResponse(result).finish()

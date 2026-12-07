@@ -140,6 +140,9 @@ impl StaticToolProviderFactory<dyn Tool> for ProductConcreteToolFactory {
             "SessionControl" => Some(Arc::new(SessionControlTool::new())),
             "SessionMessage" => Some(Arc::new(SessionMessageTool::new())),
             "SessionHistory" => Some(Arc::new(SessionHistoryTool::new())),
+            "AssistantHandoff" => Some(Arc::new(AssistantHandoffTool::new())),
+            "AssistantReport" => Some(Arc::new(AssistantReportTool::new())),
+            "AssistantCheckBack" => Some(Arc::new(AssistantCheckBackTool::new())),
             #[cfg(feature = "tools-agent-control")]
             "Cron" => Some(Arc::new(CronTool::new())),
             #[cfg(feature = "tools-agent-control")]

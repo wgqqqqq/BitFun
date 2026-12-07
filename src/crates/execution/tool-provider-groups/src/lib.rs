@@ -166,6 +166,9 @@ pub fn tool_feature_group(tool_name: &str) -> Option<ToolPackFeatureGroup> {
         | "SessionControl"
         | "SessionMessage"
         | "SessionHistory"
+        | "AssistantHandoff"
+        | "AssistantReport"
+        | "AssistantCheckBack"
         | "Cron"
         | "PortForward"
         | "DesktopCard"
@@ -276,6 +279,9 @@ const PRODUCT_TOOL_PROVIDER_GROUP_PLAN: &[ToolProviderGroupPlan] = &[
             "SessionControl",
             "SessionMessage",
             "SessionHistory",
+            "AssistantHandoff",
+            "AssistantReport",
+            "AssistantCheckBack",
             "list_scenes",
             "get_scene",
             "search_scene_content",
@@ -653,6 +659,9 @@ mod tests {
                 "SessionControl",
                 "SessionMessage",
                 "SessionHistory",
+                "AssistantHandoff",
+                "AssistantReport",
+                "AssistantCheckBack",
                 "list_scenes",
                 "get_scene",
                 "search_scene_content",

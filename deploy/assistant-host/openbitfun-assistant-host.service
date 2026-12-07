@@ -7,10 +7,10 @@ Wants=network-online.target
 Type=simple
 Environment=OPENBITFUN_ALWAYS_ON_HOST=1
 Environment=OPENBITFUN_HEADLESS_BROWSER=1
-ExecStart=/usr/local/bin/openbitfun peer-host --always-on --data-dir /var/lib/openbitfun
-Restart=always
+ExecStart=/usr/local/bin/openbitfun daemon run
+Restart=on-failure
 RestartSec=5
 LimitNOFILE=65536
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=default.target
