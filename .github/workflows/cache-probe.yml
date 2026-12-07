@@ -1,0 +1,93 @@
+name: Cache Probe
+
+# Temporary diagnostic workflow (fork-only, not for upstream): proves whether
+# GitHub Actions caches commit successfully in this repository and how large a
+# payload can be saved, before the Desktop Package workflow is changed.
+on:
+  workflow_dispatch:
+    inputs:
+      size_mb:
+        description: "Payload size written on a cache miss, in MB."
+        required: false
+        default: "1200"
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  probe:
+    name: Probe cache save and restore
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Report cache usage before
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          node -e '
+            const url = `https://api.github.com/repos/${process.env.REPOSITORY}/actions/caches?per_page=100`;
+            const response = await fetch(url, {
+              headers: { authorization: `Bearer ${process.env.GH_TOKEN}`, accept: "application/vnd.github+json" },
+            });
+            if (!response.ok) throw new Error(`caches API ${response.status}: ${await response.text()}`);
+            const body = await response.json();
+            const bytes = (body.actions_caches ?? []).reduce((total, entry) => total + entry.size_in_bytes, 0);
+            console.log(`count=${body.total_count} total_gb=${(bytes / 1073741824).toFixed(2)}`);
+            for (const entry of body.actions_caches ?? []) {
+              console.log(`${(entry.size_in_bytes / 1048576).toFixed(0)}MB\t${entry.key}`);
+            }
+          '
+
+      - name: Restore probe cache
+        id: probe
+        uses: actions/cache/restore@v5
+        with:
+          path: probe-cache
+          key: cache-probe-v1-payload-${{ inputs.size_mb }}
+          restore-keys: |
+            cache-probe-v1-payload-
+
+      - name: Report restore result
+        run: |
+          echo "cache-hit=${{ steps.probe.outputs.cache-hit }}"
+          echo "matched-key=${{ steps.probe.outputs.cache-matched-key }}"
+          du -sh probe-cache 2>/dev/null || echo "probe-cache is absent"
+
+      - name: Create payload on miss
+        if: steps.probe.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p probe-cache
+          openssl rand -out probe-cache/blob.bin "$(( ${{ inputs.size_mb }} * 1048576 ))"
+          ls -lh probe-cache/blob.bin
+
+      - name: Save probe cache
+        if: steps.probe.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: probe-cache
+          key: ${{ steps.probe.outputs.cache-primary-key }}
+
+      - name: Report cache usage after
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          node -e '
+            const url = `https://api.github.com/repos/${process.env.REPOSITORY}/actions/caches?per_page=100`;
+            const response = await fetch(url, {
+              headers: { authorization: `Bearer ${process.env.GH_TOKEN}`, accept: "application/vnd.github+json" },
+            });
+            if (!response.ok) throw new Error(`caches API ${response.status}: ${await response.text()}`);
+            const body = await response.json();
+            const bytes = (body.actions_caches ?? []).reduce((total, entry) => total + entry.size_in_bytes, 0);
+            console.log(`count=${body.total_count} total_gb=${(bytes / 1073741824).toFixed(2)}`);
+            for (const entry of body.actions_caches ?? []) {
+              console.log(`${(entry.size_in_bytes / 1048576).toFixed(0)}MB\t${entry.key}`);
+            }
+          '
