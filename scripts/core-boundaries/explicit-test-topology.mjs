@@ -55,6 +55,7 @@ export const servicesCoreIntegrationTestTargets = [
 ];
 
 export const servicesIntegrationsIntegrationTestTargets = [
+  { name: 'assistant_bot_contracts', path: 'tests/assistant_bot_contracts.rs' },
   { name: 'script_tool_runtime', path: 'tests/script_tool_runtime.rs' },
   { name: 'file_watch_contracts', path: 'tests/file_watch_contracts.rs' },
   { name: 'function_agent_contracts', path: 'tests/function_agent_contracts.rs' },

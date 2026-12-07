@@ -465,7 +465,17 @@ web-tools = [
     "reqwest/rustls-no-provider",
     "thiserror",
 ]
+assistant-bot = [
+    "anyhow",
+    "chrono",
+    "fs2",
+    "dep:openbitfun-agent-workflows",
+    "dep:openbitfun-product-domains",
+    "uuid",
+    "uuid/v4",
+]
 product-full = [
+    "assistant-bot",
     "models-dev",
     "browser-control",
     "deep-research",
@@ -494,6 +504,11 @@ tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "test-
 # emitted product events.
 anyhow = { workspace = true }
 async-trait = { workspace = true }
+
+[[test]]
+name = "assistant_bot_contracts"
+path = "tests/assistant_bot_contracts.rs"
+required-features = ["assistant-bot"]
 
 [[test]]
 name = "script_tool_runtime"

@@ -29,6 +29,9 @@ pub(crate) fn reqwest_client() -> reqwest::Client {
     reqwest::Client::new()
 }
 
+#[cfg(feature = "assistant-bot")]
+pub mod assistant_bot;
+
 #[cfg(feature = "browser-control")]
 pub mod browser_control;
 
