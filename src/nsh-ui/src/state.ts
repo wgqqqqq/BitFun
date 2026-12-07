@@ -118,7 +118,6 @@ export {
  */
 export type SceneId =
   | "openbitfun"
-  | "assistant-bot"
   | "all-sessions"
   | "device"
   | "library"
@@ -138,7 +137,7 @@ export type SceneId =
   | "devices"
   | "settings";
 
-export type AuxPaneTab = "files" | "git" | "terminal" | "browser" | "whiteboard" | "space";
+export type AuxPaneTab = "files" | "git" | "terminal" | "browser" | "whiteboard" | "space" | "task";
 export type AuxPaneSide = "right" | "left" | "bottom";
 export type SessionGrouping = "grouped" | "flat";
 
@@ -1509,12 +1508,23 @@ export const visibleSessionKeys = computed<string[]>(() => {
   return keys;
 });
 
+const sessionSelectedListeners = new Set<() => void>();
+export function registerSessionSelectedListener(listener: () => void): () => void {
+  sessionSelectedListeners.add(listener);
+  return () => {
+    sessionSelectedListeners.delete(listener);
+  };
+}
+
 export function selectSession(
   sessionId: string,
   deviceId?: string,
   workspaceId?: string,
   options?: { freshlyCreated?: boolean; autoSelected?: boolean },
 ): void {
+  if (!options?.autoSelected) {
+    for (const listener of sessionSelectedListeners) listener();
+  }
   const previous = activeSessionId();
   const previousKey = activeSessionKey();
   const device = fleetActive() ? (deviceId ?? deviceOfSession(sessionId)) : "";

@@ -32,6 +32,7 @@ import {
   commitAssistantNameEdit,
   confirmingAssistantAction,
   confirmingPersonaReset,
+  consumePendingAssistantDeepLink,
   createAssistant,
   editingAssistantName,
   executeAssistantConfirm,
@@ -122,7 +123,7 @@ import {
   libraryTouchStyle,
 } from "./LibraryChrome";
 import { AssistantRoutinesSection } from "./RoutinesScene";
-import { AssistantBotWorkbench } from "../ui/AssistantBotWorkbench";
+import { AssistantCapabilitiesPane } from "../ui/AssistantBotSettingsPanes";
 import {
   MarkdownDocumentEditor,
   MarkdownPreview,
@@ -301,7 +302,7 @@ export function assistantDetailShown(): boolean {
 }
 
 /** What the studio pane shows under the assistant's header. */
-type StudioTab = "persona" | "sessions";
+type StudioTab = "persona" | "capabilities" | "sessions";
 const studioTab = signal<StudioTab>("persona");
 
 /** The row's one line of detail: the vibe and creature, as the desktop's card writes them. */
@@ -1066,6 +1067,7 @@ function StudioTabs() {
       style={{ borderBottomWidth: 0 }}
       options={[
         { value: "persona" as StudioTab, label: tr("assistants.tab.persona"), accessibilityLabel: "assistant-tab-persona" },
+        { value: "capabilities" as StudioTab, label: "能力与配置", accessibilityLabel: "assistant-tab-capabilities" },
         { value: "sessions" as StudioTab, label: tr("assistants.page.sessionsTitle"), accessibilityLabel: "assistant-tab-sessions" },
       ]}
       value={studioTab()}
@@ -1145,7 +1147,6 @@ function AssistantSessionsPane(props: { assistant: AssistantWorkspaceView }) {
           </If>
         </View>
         <If when={assistantCatalogDevice() === deviceContext()}>
-          <AssistantBotWorkbench assistantWorkspaceId={props.assistant.id} />
           <AssistantRoutinesSection
             workspace={{ workspaceId: props.assistant.id, workspacePath: props.assistant.rootPath }}
             assistantSessions={assistantSessions}
@@ -1307,6 +1308,9 @@ function PersonaStudioPane() {
               tabs={<StudioTabs />}
             />
 
+            <If
+              when={studioTab() === "capabilities"}
+              else={
             <If
               when={studioTab() === "sessions"}
               else={
@@ -1590,6 +1594,10 @@ function PersonaStudioPane() {
             >
               <AssistantSessionsPane assistant={assistant()} />
             </If>
+              }
+            >
+              <AssistantCapabilitiesPane assistant={assistant()} />
+            </If>
 
             {/* Quick message: one quiet field on the canvas. */}
             <View
@@ -1718,8 +1726,14 @@ export function AssistantsScene(props: { embedded?: boolean }) {
     },
     { active: () => studioTab() !== "sessions" && Boolean(selectedAssistant()) },
   );
-  // Each visit lands on the list in the compact layout, on the Persona tab in visual mode.
-  openAssistantGallery();
+  // Deep-links from an assistant chat land directly on that assistant's detail page;
+  // ordinary visits to Library -> Assistants land on the gallery list.
+  const deepLinkId = consumePendingAssistantDeepLink();
+  if (deepLinkId) {
+    openAssistantConfig(deepLinkId);
+  } else {
+    openAssistantGallery();
+  }
   studioTab.set("persona");
   personaSourceMode.set(false);
   personaPreview.set(false);

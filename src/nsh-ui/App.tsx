@@ -353,7 +353,6 @@ import { ensureSettingsModule, openSettingsPage as openSettingsPageLazy, popSett
 const { Component: LazyOpenBitFunScene, ready: openBitFunSceneReady } = createLazyScene(() =>
   import("./src/scenes/OpenBitFunScene").then(m => m.OpenBitFunScene));
 const LazyLibraryScene = createLazyScene(() => import("./src/scenes/LibraryScene").then(m => m.LibraryScene)).Component;
-const LazyAssistantBotScene = createLazyScene(() => import("./src/scenes/AssistantBotScene").then(m => m.AssistantBotScene)).Component;
 const LazyOverviewScene = createLazyScene(() => import("./src/scenes/OverviewScene").then(m => m.OverviewScene)).Component;
 const LazyRoutinesScene = createLazyScene<{ taskBoard?: boolean }>(() => import("./src/scenes/RoutinesScene").then(m => m.RoutinesScene)).Component;
 const { Component: LazyFilesScene, ready: filesSceneReady } = createLazyScene<{ compact?: boolean }>(() =>
@@ -387,6 +386,7 @@ const anySshModalOpen = computed(() =>
 import { superAgentUi } from "./src/productGates";
 import { DeviceSidebarTree } from "./src/ui/deviceSidebar";
 import { AssistantBotSidebarSection } from "./src/ui/AssistantBotSidebarSection";
+import { AssistantTaskInspector } from "./src/ui/AssistantTaskInspector";
 import { SidebarRow } from "./src/ui/SidebarRow";
 import { SpaceShortcuts, spaceShortcutActive } from "./src/ui/SpaceShortcuts";
 import { newSessionHere } from "./src/deviceTree";
@@ -728,8 +728,6 @@ function sceneGroupKey(): string {
     case "home":
     case "openbitfun":
       return superAgentUi() ? "openbitfun" : "sessions";
-    case "assistant-bot":
-      return "assistant-bot";
     case "all-sessions":
     case "devices":
     case "device":
@@ -765,8 +763,6 @@ function sceneElementForGroup(group: string) {
   switch (group) {
     case "openbitfun":
       return <LazyOpenBitFunScene />;
-    case "assistant-bot":
-      return <LazyAssistantBotScene />;
     case "all-sessions":
       return <SessionListScene />;
     case "library":
@@ -833,6 +829,8 @@ function auxElementForTab(tab: string) {
       return <BrowserScene compact />;
     case "space":
       return <MiniAppAuxPane />;
+    case "task":
+      return <AssistantTaskInspector />;
     default:
       return <LazyFilesScene compact />;
   }
@@ -2283,34 +2281,45 @@ function AuxPane(props: { captionInset?: () => number } = {}) {
       >
         <If when={controlsLead()}>{controls}</If>
         <If
-          when={compactShell()}
+          when={auxPaneTab() === "task"}
           else={
             <If
-              when={useTabPicker()}
-              else={auxTabItems()}
+              when={compactShell()}
+              else={
+                <If
+                  when={useTabPicker()}
+                  else={auxTabItems()}
+                >
+                  <SelectDropdown
+                    testID="aux-tab-picker"
+                    variant="ghost"
+                    size="sm"
+                    style={{ alignSelf: "center" }}
+                    options={AUX_TABS.map(tab => ({ value: tab.id, label: tr(tab.labelKey), icon: tab.icon }))}
+                    value={auxPaneTab()}
+                    onChange={tab => auxPaneTab.set(tab)}
+                  />
+                </If>
+              }
             >
-              <SelectDropdown
-                testID="aux-tab-picker"
-                variant="ghost"
-                size="sm"
-                style={{ alignSelf: "center" }}
-                options={AUX_TABS.map(tab => ({ value: tab.id, label: tr(tab.labelKey), icon: tab.icon }))}
-                value={auxPaneTab()}
-                onChange={tab => auxPaneTab.set(tab)}
-              />
+              <Scroll
+                horizontal
+                smoothWheel
+                scrollbar={false}
+                role="tablist"
+                style={{ flex: 1, minWidth: 0 }}
+                contentStyle={{ flexDirection: "row", alignItems: "center", gap: space.xs }}
+              >
+                {auxTabItems()}
+              </Scroll>
             </If>
           }
         >
-          <Scroll
-            horizontal
-            smoothWheel
-            scrollbar={false}
-            role="tablist"
-            style={{ flex: 1, minWidth: 0 }}
-            contentStyle={{ flexDirection: "row", alignItems: "center", gap: space.xs }}
-          >
-            {auxTabItems()}
-          </Scroll>
+          <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space.xs }}>
+            <Text style={{ color: palette().text, fontSize: textSize(13), fontWeight: "600" }}>
+              任务详情
+            </Text>
+          </View>
         </If>
         {auxScopeChip()}
         {/* Draggable header spacer: pull downwards to dock at bottom, or left/right to move sides. */}
@@ -2970,8 +2979,6 @@ function phoneTitle(scene: SceneId): string {
   switch (scene) {
     case "openbitfun":
       return tr("nav.superAgent");
-    case "assistant-bot":
-      return tr("library.assistants");
     case "all-sessions":
       return tr("nav.sessions");
     case "library":

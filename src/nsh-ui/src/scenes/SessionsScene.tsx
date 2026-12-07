@@ -478,6 +478,8 @@ import {
   touchSlop,
   uiFontScale,
 } from "../theme";
+import { botTopicActive } from "../assistantBotStore";
+import { AssistantBotThread } from "../ui/AssistantBotThread";
 import { UiTheme } from "../../../../design-system/packages/nsh-ui/src/appearance";
 import { FlowDisclosureRow } from "../../../../design-system/packages/nsh-ui/src/conversation";
 import { ComposerSurface } from "../../../../design-system/packages/nsh-ui/src/composer";
@@ -13105,7 +13107,12 @@ type SessionsSceneProps = { overlayInset?: () => { side: "left" | "right"; width
 
 export function SessionsScene(props: SessionsSceneProps = {}) {
   return <UiTheme.Provider value={componentAppearance()}>
-    <SessionWorkspace overlayInset={props.overlayInset} auxPaneHosted={props.auxPaneHosted} />
+    <If
+      when={botTopicActive()}
+      else={<SessionWorkspace overlayInset={props.overlayInset} auxPaneHosted={props.auxPaneHosted} />}
+    >
+      <AssistantBotThread />
+    </If>
   </UiTheme.Provider>;
 }
 

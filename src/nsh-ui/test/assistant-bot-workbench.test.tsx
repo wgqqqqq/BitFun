@@ -2,16 +2,7 @@ import { expect, open, test } from "nsh/test";
 import { createBackend } from "./support";
 
 const DESKTOP = { width: 1440, height: 900, platform: "macos" as const };
-
-async function openAssistantDetail(app: Awaited<ReturnType<typeof open>>): Promise<void> {
-  await app.waitFor("nav-library");
-  if (!app.shows("library-tab-assistants")) await app.press("nav-library");
-  await app.press("library-tab-assistants");
-  await app.waitFor("assistant-card-asst-1");
-  await app.press("assistant-card-asst-1");
-  await app.waitFor("assistant-tab-sessions");
-  await app.press("assistant-tab-sessions");
-}
+const PHONE = { width: 390, height: 844, platform: "ios" as const };
 
 function assistantBotHost() {
   const base = createBackend();
@@ -26,7 +17,7 @@ function assistantBotHost() {
     {
       id: "topic_primary_muse",
       kind: "primary_chat",
-      title: "Muse Primary Chat",
+      title: "Muse",
       writerHostDeviceId: "mac_desktop",
       ownerAssistantId: "asst_muse",
       memberAssistantIds: ["asst_muse"],
@@ -39,9 +30,10 @@ function assistantBotHost() {
       id: "msg_initial_report",
       topicId: "topic_primary_muse",
       sender: { kind: "assistant", assistantId: "asst_muse" },
-      body: "5090 eval finished with report attached.",
+      body: "5090 评测已完成，以下是汇总报告。",
       mentions: [],
       deliveryState: { kind: "delivered" },
+      linkedTaskId: "task_eval_0",
       artifactRefs: [
         {
           artifactId: "art_eval_1",
@@ -52,19 +44,45 @@ function assistantBotHost() {
           mediaType: "text/markdown",
           title: "Eval Report.md",
           sizeBytes: 1024,
-          visibility: "topic_scoped",
+          visibility: "authorized_topics",
           fetchLocator: "obp://gpu_5090/artifacts/art_eval_1",
         },
       ],
       createdAtMs: Date.now() - 1000,
     },
   ];
-  const tasks: Array<Record<string, unknown>> = [];
+  const tasks: Array<Record<string, unknown>> = [
+    {
+      id: "task_eval_0",
+      ownerAssistantId: "asst_muse",
+      replyTopicId: "topic_primary_muse",
+      title: "5090 图片评测",
+      objective: "对比模型 v1 与 v2 在 5090 上的评测表现",
+      constraints: [],
+      status: { kind: "running" },
+      ownershipGeneration: 1,
+      targetDeviceId: "gpu_5090",
+      artifactRefs: [
+        {
+          artifactId: "art_eval_1",
+          sourceDeviceId: "gpu_5090",
+          taskId: "task_eval_0",
+          runId: "run_eval_0",
+          runGeneration: 1,
+          mediaType: "text/markdown",
+          title: "Eval Report.md",
+          sizeBytes: 1024,
+          visibility: "authorized_topics",
+          fetchLocator: "obp://gpu_5090/artifacts/art_eval_1",
+        },
+      ],
+    },
+  ];
   const memories: Array<Record<string, unknown>> = [
     {
       id: "mem_1",
-      title: "User prefers concise Markdown tables",
-      content: "Always summarize eval diffs in Markdown tables.",
+      title: "偏好简洁 Markdown 表格",
+      content: "评测对比结论默认用 Markdown 表格呈现。",
       scope: { kind: "user_shared" },
       sharingRevoked: false,
       forgotten: false,
@@ -76,13 +94,13 @@ function assistantBotHost() {
   const approvals: Array<Record<string, unknown>> = [
     {
       approvalId: "appr_1",
-      taskId: "task_1",
-      runId: "run_1",
+      taskId: "task_eval_0",
+      runId: "run_eval_0",
       assistantId: "asst_muse",
       topicId: "topic_primary_muse",
       executionHostDeviceId: "gpu_5090",
-      title: "Publish Eval Report",
-      summary: "Upload report to release channel",
+      title: "发布评测报告到团队频道",
+      summary: "上传 Eval Report.md 到 release 频道",
       binding: {
         actionKind: "http_post",
         target: "releases",
@@ -95,7 +113,7 @@ function assistantBotHost() {
   base.handlers["openbitfun.invoke"] = (data: unknown) => {
     const args = (data ?? {}) as { action?: string; request?: unknown; raw?: unknown };
     const action = args.action ?? "";
-    const req = ((args.request ?? args.raw ?? {}) as Record<string, unknown>);
+    const req = (args.request ?? args.raw ?? {}) as Record<string, unknown>;
     calls.push({ action, request: req });
     const ok = (value: unknown) => ({ ok: true, value, transport: "dev" });
 
@@ -117,19 +135,19 @@ function assistantBotHost() {
           {
             id: "asst_muse",
             name: "Muse",
-            role: "Primary Assistant",
+            role: "主助理",
             defaultEngine,
             allowedEngines: [{ kind: "built_in_claw" }, { kind: "acp_agent", agentId: "codex" }],
             primaryTopicId: "topic_primary_muse",
             writerHostDeviceId: "mac_desktop",
             authorizedDevices: ["mac_desktop", "gpu_5090"],
-            authorizedWorkspaces: [],
+            authorizedWorkspaces: [{ deviceId: "mac_desktop", workspaceId: "asst-1", isAssistantHome: true }],
             version: 1,
           },
           {
             id: "asst_eval",
             name: "EvalBot",
-            role: "GPU Evaluator",
+            role: "GPU 评测专家",
             defaultEngine: { kind: "built_in_claw" },
             allowedEngines: [{ kind: "built_in_claw" }],
             writerHostDeviceId: "gpu_5090",
@@ -141,18 +159,16 @@ function assistantBotHost() {
         topics,
         tasks,
         triggers: [],
-        deviceCapabilities: [],
+        deviceCapabilities: [
+          { deviceId: "mac_desktop", deviceName: "MacBook Pro", online: true, isAlwaysOnHost: false, hasGraphicalSession: true, hasBrowser: true, availableAcpAgents: ["codex"] },
+          { deviceId: "gpu_5090", deviceName: "GPU-5090", online: true, isAlwaysOnHost: true, hasGraphicalSession: false, hasBrowser: true, availableAcpAgents: [] },
+        ],
         primaryAssistantId: "asst_muse",
         revision: 1,
       });
     }
     if (action === "assistant_bot_open_primary_chat") {
-      return ok({
-        topic: topics[0],
-        messages,
-        tasks,
-        revision: 2,
-      });
+      return ok({ topic: topics[0], messages, tasks, revision: 2 });
     }
     if (action === "assistant_bot_get_topic_view") {
       const found = topics.find(t => t.id === req.topicId) ?? topics[0];
@@ -202,8 +218,9 @@ function assistantBotHost() {
         title: String(req.body ?? ""),
         objective: String(req.body ?? ""),
         constraints: [],
-        status: { kind: "queued" },
+        status: { kind: "running" },
         ownershipGeneration: 1,
+        targetDeviceId: "mac_desktop",
         artifactRefs: [],
       };
       tasks.push(task);
@@ -214,7 +231,7 @@ function assistantBotHost() {
         outcome: "started",
         run: {
           runId: "run_live_1",
-          taskId: String(req.taskId ?? "task_1"),
+          taskId: String(req.taskId ?? "task_eval_0"),
           ownershipGeneration: 1,
           assistantId: "asst_muse",
           engine: defaultEngine,
@@ -231,7 +248,7 @@ function assistantBotHost() {
     if (action === "assistant_bot_handoff_task") {
       const idx = tasks.findIndex(t => t.id === req.taskId);
       const updated = {
-        ...(tasks[idx] ?? { id: String(req.taskId), title: "Task", constraints: [], status: { kind: "queued" }, artifactRefs: [] }),
+        ...(tasks[idx] ?? tasks[0]),
         ownerAssistantId: String(req.toAssistantId ?? "asst_eval"),
         ownershipGeneration: 2,
       };
@@ -240,7 +257,8 @@ function assistantBotHost() {
     }
     if (action === "assistant_bot_artifact") {
       if (req.action === "read_bytes") {
-        return ok({ artifact: { artifactId: req.artifactId }, contentBase64: "IyBFdmFsIFJlcG9ydAo=" });
+        // "# Eval Report\nPass: 98%"
+        return ok({ artifact: { artifactId: req.artifactId }, contentBase64: "IyBFdmFsIFJlcG9ydApQYXNzOiA5OCU=" });
       }
       return ok({ artifact: { artifactId: req.artifactId, revoked: true } });
     }
@@ -250,12 +268,13 @@ function assistantBotHost() {
         assistant: {
           id: "asst_muse",
           name: "Muse",
-          role: "Primary Assistant",
+          role: "主助理",
           defaultEngine,
           allowedEngines: [{ kind: "built_in_claw" }, { kind: "acp_agent", agentId: "codex" }],
+          primaryTopicId: "topic_primary_muse",
           writerHostDeviceId: "mac_desktop",
-          authorizedDevices: ["mac_desktop"],
-          authorizedWorkspaces: [],
+          authorizedDevices: ["mac_desktop", "gpu_5090"],
+          authorizedWorkspaces: [{ deviceId: "mac_desktop", workspaceId: "asst-1", isAssistantHome: true }],
           version: 2,
         },
       });
@@ -264,12 +283,12 @@ function assistantBotHost() {
       if (req.action === "start_recording") {
         demoRecording = {
           recordingId: "rec_1",
-          title: String(req.title ?? "Recorded Routine"),
+          title: "Muse 示范流程",
           deviceId: "mac_desktop",
           status: "recording",
           steps: [
             { stepId: "step_1", actionKind: "open_url", targetSummary: "https://internal/report", parameterizedArgs: {}, redacted: false },
-            { stepId: "step_bad", actionKind: "click", targetSummary: "Accidental click", parameterizedArgs: {}, redacted: false },
+            { stepId: "step_bad", actionKind: "click", targetSummary: "误触点击", parameterizedArgs: {}, redacted: false },
           ],
         };
         return ok({ recording: demoRecording });
@@ -288,7 +307,7 @@ function assistantBotHost() {
       if (req.action === "synthesize_draft") {
         skillDraft = {
           draftId: "draft_1",
-          title: "Recorded Routine",
+          title: "Muse 示范流程",
           dryRunPassed: false,
           persistentGrantApproved: false,
           steps: [{ stepId: "step_1", summary: "Open report", actionKind: "open_url" }],
@@ -304,7 +323,7 @@ function assistantBotHost() {
           routine: {
             routineId: "rtn_1",
             version: 1,
-            title: "Recorded Routine",
+            title: "Muse 示范流程",
             assistantId: String(req.assistantId ?? "asst_muse"),
           },
         });
@@ -334,8 +353,8 @@ function assistantBotHost() {
             notificationId: "notif_1",
             assistantId: "asst_muse",
             topicId: "topic_primary_muse",
-            title: "5090 Eval Ready",
-            summary: "2 Fail samples found",
+            title: "5090 评测完成",
+            summary: "发现 2 条高置信误判样本",
             kind: "task_report",
             readState: { read: unreadCount === 0 },
             revision: 3,
@@ -364,37 +383,58 @@ function assistantBotHost() {
   };
 }
 
-test("assistant bot workbench handles primary & group chat, artifacts, handoff, ACP, demo routines, scoped memory, inbox, and takeover", async () => {
+test("desktop: unified FlowChat conversation, @mention autocomplete, inline task inspector, real artifact preview, approval, and Library capabilities", async () => {
   const host = assistantBotHost();
   const app = await open("../App.tsx", { ...DESKTOP, host: { handlers: host.backend.handlers } });
-  await openAssistantDetail(app);
 
-  await app.waitFor("Muse Primary Chat");
+  // 1. Sidebar lists contacts without legacy new-session creation; clicking enters unified FlowChat thread.
+  await app.waitFor("sidebar-bot-contact-asst_muse");
+  expect(app.shows("sidebar-new-session-asst-1")).toBe(false);
+  await app.press("sidebar-bot-contact-asst_muse");
+  await app.waitFor("assistant-bot-thread");
 
-  // 1. Artifact preview (read_bytes) and revoke in Primary Chat.
-  await app.press("bot-preview-artifact-art_eval_1");
-  await app.waitFor("Artifact Preview: Eval Report.md (text/markdown)");
-  await app.press("bot-revoke-artifact-art_eval_1");
+  // Confirm no 6-tab management console pollutes everyday chat.
+  expect(app.shows("bot-scene-tab-triggers")).toBe(false);
+  expect(app.shows("bot-scene-tab-routines")).toBe(false);
+
+  // 2. Inline task card opens contextual right-hand AuxPane Inspector; real Markdown artifact renders and revokes.
+  await app.waitFor("bot-task-card-task_eval_0");
+  await app.press("bot-artifact-open-art_eval_1");
+  await app.waitFor("assistant-task-inspector");
+  await app.waitFor("bot-inspector-artifact-preview");
   expect(host.calls.some(c => c.action === "assistant_bot_artifact" && c.request.action === "read_bytes")).toBe(true);
+  await app.press("bot-inspector-revoke-art_eval_1");
   expect(host.calls.some(c => c.action === "assistant_bot_artifact" && c.request.action === "revoke")).toBe(true);
 
-  // 2. Offline topic host stages message as Pending delivery, then reconnect flushes it.
-  host.setTopicHostOnline(false);
-  await app.type("bot-composer-input", "Compare model v1 and v2 on 5090");
-  await app.press("bot-send-new-task");
-  await app.waitFor("Pending delivery");
+  // 3. Handoff & contextual desktop takeover live inside the Task Inspector.
+  await app.press("bot-inspector-handoff-task_eval_0-asst_eval");
+  expect(host.calls.some(c => c.action === "assistant_bot_handoff_task")).toBe(true);
+  await app.press("bot-desktop-takeover-toggle");
+  expect(
+    host.calls.some(
+      c => c.action === "assistant_bot_desktop_takeover" && c.request.action === "trigger_takeover",
+    ),
+  ).toBe(true);
 
+  // 4. Inline AttentionItem approval right in conversation context.
+  await app.waitFor("bot-approve-appr_1");
+  await app.press("bot-approve-appr_1");
+  expect(host.calls.some(c => c.action === "assistant_bot_approval")).toBe(true);
+
+  // 5. Offline message stages cleanly as 待送达 and retries on reconnect.
+  host.setTopicHostOnline(false);
+  await app.type("bot-composer-input", "整理失败样本");
+  await app.press("bot-composer-send");
+  await app.waitFor("待送达");
   host.setTopicHostOnline(true);
   await app.press("bot-retry-pending");
-  await app.waitFor("confirmed");
+  await app.waitFor("bot-live-stream");
 
-  // 3. Create Group Chat and @mention EvalBot.
-  await app.type("bot-new-group-title", "Research Squad");
-  await app.press("bot-create-group");
-  await app.waitFor("Research Squad");
-  await app.press("bot-mention-asst_eval");
-  await app.type("bot-composer-input", "Run eval suite");
-  await app.press("bot-send-new-task");
+  // 6. Natural `@` mention popover in composer inserts @EvalBot cleanly.
+  await app.type("bot-composer-input", "请帮我看一下 @Eval");
+  await app.waitFor("bot-mention-popover");
+  await app.press("bot-mention-option-asst_eval");
+  await app.press("bot-composer-send");
   expect(
     host.calls.some(
       c =>
@@ -404,86 +444,43 @@ test("assistant bot workbench handles primary & group chat, artifacts, handoff, 
     ),
   ).toBe(true);
 
-  // 4. Handoff task to EvalBot in Tasks tab.
-  await app.press("bot-tab-tasks");
-  await app.waitFor("bot-handoff-task_1-asst_eval");
-  await app.press("bot-handoff-task_1-asst_eval");
-  await app.waitFor("Owner: asst_eval · Gen #2");
+  // 7. Assistant capabilities (ACP engine, scoped memory, demo->routine) live inside Library -> Assistants.
+  await app.press("bot-header-identity");
+  await app.waitFor("assistant-tab-capabilities");
+  await app.press("assistant-tab-capabilities");
+  await app.waitFor("assistant-capabilities-pane");
 
-  // 5. Switch default engine to ACP for subsequent runs.
-  await app.press("bot-tab-triggers");
   await app.press("bot-engine-acp-asst_muse");
-  await app.waitFor("Engine: ACP (codex)");
+  expect(host.calls.some(c => c.action === "assistant_bot_set_default_engine")).toBe(true);
 
-  // 6. Demo learning -> delete erroneous step -> synthesize draft -> approve dry-run & grant -> publish v1.
-  await app.press("bot-tab-routines");
-  await app.press("bot-demo-start");
-  await app.waitFor("text:click: Accidental click");
-  await app.press("bot-demo-delete-step_bad");
-  await app.press("bot-demo-stop");
-  await app.press("bot-demo-synthesize");
-  await app.waitFor("text:SkillDraft: Recorded Routine · DryRun=false · Grant=false");
-  await app.press("bot-draft-approve");
-  await app.press("bot-draft-publish");
-  await app.waitFor("Published v1");
-
-  // 7. Scoped Memory: revoke sharing then forget.
-  await app.press("bot-tab-memory");
-  await app.waitFor("User prefers concise Markdown tables");
   await app.press("bot-memory-revoke-mem_1");
-  await app.waitFor("user_shared (Revoked)");
   await app.press("bot-memory-forget-mem_1");
   expect(host.calls.some(c => c.action === "assistant_bot_memory" && c.request.action === "forget")).toBe(true);
 
-  // 8. Durable Inbox approval & mark read.
-  await app.press("bot-tab-inbox");
-  await app.waitFor("Publish Eval Report");
-  await app.press("bot-approve-appr_1");
-  await app.press("bot-inbox-mark-read");
-  expect(host.calls.some(c => c.action === "assistant_bot_approval")).toBe(true);
-  expect(host.calls.some(c => c.action === "assistant_bot_inbox" && c.request.action === "mark_read")).toBe(true);
-
-  // 9. Physical desktop human takeover button halts automated input.
-  await app.press("bot-desktop-takeover-toggle");
-  await app.waitFor("Resume Automation");
-  expect(
-    host.calls.some(
-      c => c.action === "assistant_bot_desktop_takeover" && c.request.action === "trigger_takeover",
-    ),
-  ).toBe(true);
+  await app.press("bot-demo-start");
+  await app.waitFor("bot-demo-delete-step_bad");
+  await app.press("bot-demo-delete-step_bad");
+  await app.press("bot-demo-stop");
+  await app.press("bot-demo-synthesize");
+  await app.waitFor("bot-draft-approve");
+  await app.press("bot-draft-approve");
+  await app.press("bot-draft-publish");
+  await app.waitFor("Published v1");
 });
 
-test("sidebar opens bot primary chat directly without legacy new-session creation and dispatches live runs", async () => {
+test("mobile: single-column contact conversation, native back navigation, inline approval, and task detail sheet", async () => {
   const host = assistantBotHost();
-  const app = await open("../App.tsx", { ...DESKTOP, host: { handlers: host.backend.handlers } });
+  const app = await open("../App.tsx", { ...PHONE, host: { handlers: host.backend.handlers } });
 
-  // Sidebar shows bot contacts and inbox right at top level.
+  // Mobile contact list opens single-column conversation with mobile back button and zero desktop tabs.
   await app.waitFor("sidebar-bot-contact-asst_muse");
-  await app.waitFor("sidebar-bot-inbox");
-  expect(app.shows("sidebar-new-session-asst-1")).toBe(false);
-
-  // Clicking the contact opens the full-screen primary chat scene directly.
   await app.press("sidebar-bot-contact-asst_muse");
-  await app.waitFor("assistant-bot-scene");
-  await app.waitFor("Muse Primary Chat");
+  await app.waitFor("assistant-bot-thread");
+  await app.waitFor("bot-mobile-back");
+  expect(app.shows("bot-scene-tab-triggers")).toBe(false);
 
-  // Sending a message in the full-screen primary chat auto-dispatches a live run.
-  await app.type("bot-scene-composer-input", "Summarize today's GPU benchmark");
-  await app.press("bot-scene-send");
-  await app.waitFor("bot-scene-live-stream");
-  expect(
-    host.calls.some(
-      c =>
-        c.action === "assistant_bot_start_run" &&
-        c.request.executeNow === true &&
-        c.request.targetDeviceId === "mac_desktop",
-    ),
-  ).toBe(true);
-
-  // Creating a group chat directly from the sidebar opens the group topic in AssistantBotScene.
-  await app.press("sidebar-bot-new-group");
-  await app.type("sidebar-bot-group-input", "5090 Squad");
-  await app.press("sidebar-bot-group-confirm");
-  await app.waitFor("sidebar-bot-group-topic_group_squad");
-  await app.waitFor("5090 Squad");
+  // Tapping inline task card opens the native inspector sheet on mobile.
+  await app.waitFor("bot-task-card-task_eval_0");
+  await app.press("bot-task-card-task_eval_0");
+  await app.waitFor("assistant-task-inspector");
 });

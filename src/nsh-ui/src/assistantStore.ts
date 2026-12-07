@@ -666,6 +666,8 @@ export async function saveAssistantWorkspaceAvatar(
     : item));
 }
 
+let pendingDeepLinkAssistantId: string | null = null;
+
 /** Opens one assistant's configuration page. */
 export function openAssistantConfig(workspaceId: string): void {
   selectAssistant(workspaceId);
@@ -675,6 +677,22 @@ export function openAssistantConfig(workspaceId: string): void {
   identitySaveStatus.set("idle");
   identitySaveError.set("");
   assistantView.set("config");
+}
+
+/**
+ * Schedules opening a specific assistant's config page when navigating into
+ * AssistantsScene from outside (e.g., from an active assistant conversation).
+ */
+export function requestOpenAssistantConfig(workspaceId: string): void {
+  pendingDeepLinkAssistantId = workspaceId;
+  openAssistantConfig(workspaceId);
+}
+
+/** Consumes any pending deep-link target when AssistantsScene mounts. */
+export function consumePendingAssistantDeepLink(): string | null {
+  const target = pendingDeepLinkAssistantId;
+  pendingDeepLinkAssistantId = null;
+  return target;
 }
 
 /** Returns to the gallery; the selection stays so the page reopens where it was. */

@@ -3,20 +3,23 @@ import { UiTheme } from "../../../../design-system/packages/nsh-ui/src/appearanc
 import { NavigationHeading } from "../../../../design-system/packages/nsh-ui/src/navigation";
 import {
   activeBotTopic,
-  botActiveTab,
   botAssistants,
-  botInboxUnread,
+  botAttentionBadge,
+  botInboxNotifications,
+  botNotificationsOpen,
   botPendingApprovals,
   botPrimaryAssistantId,
   botSupported,
+  botTopicActive,
   botTopics,
   createBotGroupTopic,
+  decideBotApproval,
   ensureAssistantBotBootstrapped,
+  markBotInboxRead,
   openAssistantBotChat,
-  openAssistantBotInbox,
   openAssistantBotTopic,
 } from "../assistantBotStore";
-import { activeScene, openLibrary } from "../state";
+import { activeScene } from "../state";
 import { componentChromeAppearance, layout, palette, radii, space, textSize } from "../theme";
 import { Badge, Button, FieldInput, IconButton } from "./primitives";
 import { SidebarRow } from "./SidebarRow";
@@ -25,13 +28,17 @@ import { AssistantAvatar, assistantAvatarPreset } from "./studio";
 const sidebarGroupOpen = signal(false);
 const sidebarGroupDraft = signal("");
 
+/**
+ * Lightweight Assistant Contacts & Group Chats section integrated directly into
+ * OpenBitFun's existing sidebar above `Workspaces`. Clicking any contact opens its
+ * unique primary chat right inside OpenBitFun's unified conversation workspace.
+ */
 export function AssistantBotSidebarSection(props: { onNavigate?: () => void }): JSX.Element {
   effect(() => {
     void ensureAssistantBotBootstrapped();
   });
 
   const groupTopics = () => botTopics().filter(t => t.kind === "group_chat");
-  const inboxCount = () => botInboxUnread() + botPendingApprovals().length;
 
   const handleCreateGroup = async () => {
     const title = sidebarGroupDraft().trim();
@@ -57,27 +64,14 @@ export function AssistantBotSidebarSection(props: { onNavigate?: () => void }): 
           <NavigationHeading
             label="助理"
             actions={
-              <View style={{ flexDirection: "row", alignItems: "center", gap: space.hair }}>
-                <IconButton
-                  icon="plus"
-                  size="xs"
-                  surface="chrome"
-                  tooltip="新建助理群聊"
-                  accessibilityLabel="sidebar-bot-new-group"
-                  onPress={() => sidebarGroupOpen.update(v => !v)}
-                />
-                <IconButton
-                  icon="settings"
-                  size="xs"
-                  surface="chrome"
-                  tooltip="管理助理人设与设置"
-                  accessibilityLabel="sidebar-bot-manage"
-                  onPress={() => {
-                    openLibrary("assistants");
-                    props.onNavigate?.();
-                  }}
-                />
-              </View>
+              <IconButton
+                icon="plus"
+                size="xs"
+                surface="chrome"
+                tooltip="新建助理群聊"
+                accessibilityLabel="sidebar-bot-new-group"
+                onPress={() => sidebarGroupOpen.update(v => !v)}
+              />
             }
           />
 
@@ -117,7 +111,7 @@ export function AssistantBotSidebarSection(props: { onNavigate?: () => void }): 
                   }}
                 />
                 <Button
-                  label="创建群聊"
+                  label="创建"
                   size="sm"
                   variant="primary"
                   accessibilityLabel="sidebar-bot-group-confirm"
@@ -127,31 +121,15 @@ export function AssistantBotSidebarSection(props: { onNavigate?: () => void }): 
             </View>
           </If>
 
-          <SidebarRow
-            label="收件箱"
-            icon="inbox"
-            accessibilityLabel="sidebar-bot-inbox"
-            active={activeScene() === "assistant-bot" && botActiveTab() === "inbox"}
-            trailing={
-              <If when={inboxCount() > 0}>
-                <Badge label={String(inboxCount())} />
-              </If>
-            }
-            onPress={() => {
-              void openAssistantBotInbox();
-              props.onNavigate?.();
-            }}
-          />
-
           <Each of={botAssistants()} key={a => a.id}>
             {asst => (
               <SidebarRow
                 label={asst().name}
                 accessibilityLabel={`sidebar-bot-contact-${asst().id}`}
-                tooltip={`${asst().name} · ${asst().role || "唯一主聊"}`}
+                tooltip={asst().role || asst().name}
                 active={
-                  activeScene() === "assistant-bot" &&
-                  botActiveTab() !== "inbox" &&
+                  activeScene() === "sessions" &&
+                  botTopicActive() &&
                   (activeBotTopic()?.id === asst().primaryTopicId ||
                     (activeBotTopic()?.kind === "primary_chat" &&
                       activeBotTopic()?.ownerAssistantId === asst().id))
@@ -162,13 +140,6 @@ export function AssistantBotSidebarSection(props: { onNavigate?: () => void }): 
                     size={space.lg}
                     testID={`sidebar-bot-avatar-${asst().id}`}
                   />
-                }
-                trailing={
-                  <If when={asst().defaultEngine.kind === "acp_agent"}>
-                    <Text style={{ color: palette().chromeTextMuted, fontSize: textSize(10) }}>
-                      ACP
-                    </Text>
-                  </If>
                 }
                 onPress={() => {
                   void openAssistantBotChat(asst().id);
@@ -184,10 +155,10 @@ export function AssistantBotSidebarSection(props: { onNavigate?: () => void }): 
                 label={topic().title}
                 icon="hash"
                 accessibilityLabel={`sidebar-bot-group-${topic().id}`}
-                tooltip={`群聊 · ${topic().memberAssistantIds.length} 位助理`}
+                tooltip={`${topic().memberAssistantIds.length} 位助理`}
                 active={
-                  activeScene() === "assistant-bot" &&
-                  botActiveTab() !== "inbox" &&
+                  activeScene() === "sessions" &&
+                  botTopicActive() &&
                   activeBotTopic()?.id === topic().id
                 }
                 onPress={() => {
@@ -197,6 +168,93 @@ export function AssistantBotSidebarSection(props: { onNavigate?: () => void }): 
               />
             )}
           </Each>
+
+          {/* Unified notifications & approvals disclosure (only surfaced when items exist) */}
+          <If when={botAttentionBadge() > 0 || botNotificationsOpen()}>
+            <SidebarRow
+              label="通知与审批"
+              icon="inbox"
+              accessibilityLabel="sidebar-bot-attention"
+              active={botNotificationsOpen()}
+              trailing={
+                <If when={botAttentionBadge() > 0}>
+                  <Badge label={String(botAttentionBadge())} />
+                </If>
+              }
+              onPress={() => botNotificationsOpen.update(v => !v)}
+            />
+          </If>
+
+          <If when={botNotificationsOpen()}>
+            <View
+              accessibilityLabel="sidebar-bot-attention-panel"
+              style={{
+                padding: space.sm,
+                borderRadius: radii.sm,
+                backgroundColor: palette().panelRaised,
+                borderWidth: 1,
+                borderColor: palette().chromeBorder,
+                gap: space.xs,
+              }}
+            >
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                <Text style={{ color: palette().textMuted, fontSize: textSize(11), fontWeight: "600" }}>
+                  待处理事项
+                </Text>
+                <Button
+                  label="全部已读"
+                  size="sm"
+                  variant="secondary"
+                  accessibilityLabel="bot-attention-mark-read"
+                  onPress={() => void markBotInboxRead()}
+                />
+              </View>
+              <Each of={botPendingApprovals()} key={a => a.approvalId}>
+                {appr => (
+                  <View style={{ gap: space.hair, paddingTop: space.hair }}>
+                    <Text style={{ color: palette().text, fontSize: textSize(12), fontWeight: "500" }}>
+                      {appr().title}
+                    </Text>
+                    <View style={{ flexDirection: "row", gap: space.xs }}>
+                      <Button
+                        label="批准"
+                        size="sm"
+                        variant="primary"
+                        accessibilityLabel={`sidebar-approve-${appr().approvalId}`}
+                        onPress={() => void decideBotApproval(appr(), true)}
+                      />
+                      <Button
+                        label="拒绝"
+                        size="sm"
+                        variant="secondary"
+                        accessibilityLabel={`sidebar-deny-${appr().approvalId}`}
+                        onPress={() => void decideBotApproval(appr(), false)}
+                      />
+                    </View>
+                  </View>
+                )}
+              </Each>
+              <Each of={botInboxNotifications().filter(n => !n.readState.read)} key={n => n.notificationId}>
+                {notif => (
+                  <View
+                    role="button"
+                    onPress={() => {
+                      void openAssistantBotTopic(notif().topicId);
+                      props.onNavigate?.();
+                    }}
+                    style={{ paddingVertical: space.hair, cursor: "pointer" }}
+                  >
+                    <Text style={{ color: palette().text, fontSize: textSize(12) }}>
+                      {notif().title}
+                    </Text>
+                    <Text style={{ color: palette().textMuted, fontSize: textSize(11), numberOfLines: 1 }}>
+                      {notif().summary}
+                    </Text>
+                  </View>
+                )}
+              </Each>
+            </View>
+          </If>
         </View>
       </UiTheme.Provider>
     </If>
