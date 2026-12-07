@@ -421,15 +421,25 @@ impl AssistantBotService {
                     serde_json::json!(run.ownership_generation),
                 );
 
-                let reminder = AgentDialogPrependedReminder {
-                    kind: "assistant_bot".to_string(),
-                    text: format!(
-                        "You are executing Assistant Bot task '{}' (run_id='{}', generation={}). \
+                let reminder_text = if require_explicit_report {
+                    format!(
+                        "You are executing background Assistant Bot task '{}' (run_id='{}', generation={}). \
                          When you finish, call the `AssistantReport` tool with run_id='{}' and a concise summary (plus any authorized artifacts). \
                          To delegate work to another named assistant, call `AssistantHandoff`. \
                          To follow up later without occupying turns, call `AssistantCheckBack`.",
                         task.id, run.run_id, run.ownership_generation, run.run_id
-                    ),
+                    )
+                } else {
+                    format!(
+                        "You are responding in Assistant Bot topic '{}' for task '{}' (run_id='{}', generation={}). \
+                         Reply directly and concisely to the user. Use `AssistantHandoff` only if delegating to another named assistant, \
+                         or `AssistantCheckBack` if scheduling a later follow-up.",
+                        task.reply_topic_id, task.id, run.run_id, run.ownership_generation
+                    )
+                };
+                let reminder = AgentDialogPrependedReminder {
+                    kind: "session_message_request".to_string(),
+                    text: reminder_text,
                 };
 
                 handles
