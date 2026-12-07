@@ -1,11 +1,11 @@
 {
   "schemaVersion": 2,
   "generatedFrom": "src/shared/interactive-capabilities/catalog.json",
-  "catalogDigest": "5edecd2244baea7a18851af30b5a7c0d232a25a2598662c0072d2fce670cb30d",
-  "commandCount": 733,
+  "catalogDigest": "653567ba8c848f928573818176d66eacb2eeff6ec95752d060264db3e6ddbece",
+  "commandCount": 751,
   "coverage": {
-    "commandCount": 733,
-    "documentedCommandCount": 641,
+    "commandCount": 751,
+    "documentedCommandCount": 659,
     "implementationCommandCount": 92,
     "implementationDigest": "01413742f82c54132f20a91ebe5eb96b61d9a9030503b10944e83361b42f2c67"
   },
@@ -501,6 +501,294 @@
       "sourceFile": "src/apps/desktop/src/api/session_api.rs",
       "signature": "fn archive_session( request: ArchiveSessionRequest, runtime: State<'_, DesktopRuntimeContext>, ) -> Result<(), String>",
       "remoteWorkspacePolicy": "LegacyUnaudited"
+    },
+    {
+      "id": "assistant_bot_approval",
+      "moduleId": "assistant_bot",
+      "capabilityId": "feature.ai-assistant",
+      "capabilityIds": [
+        "feature.ai-assistant"
+      ],
+      "documentedItemIds": [
+        "feature.ai-assistant:assistant-bot-collaboration"
+      ],
+      "visibility": "documented",
+      "rustPath": "assistant_bot_approval",
+      "sourceFile": "src/apps/desktop/src/api/assistant_bot_api.rs",
+      "signature": "fn assistant_bot_approval( _state: State<'_, AppState>, request: AssistantBotApprovalRequest, ) -> Result<Value, String>",
+      "remoteWorkspacePolicy": "WorkspaceAgnostic"
+    },
+    {
+      "id": "assistant_bot_artifact",
+      "moduleId": "assistant_bot",
+      "capabilityId": "feature.ai-assistant",
+      "capabilityIds": [
+        "feature.ai-assistant"
+      ],
+      "documentedItemIds": [
+        "feature.ai-assistant:assistant-bot-collaboration"
+      ],
+      "visibility": "documented",
+      "rustPath": "assistant_bot_artifact",
+      "sourceFile": "src/apps/desktop/src/api/assistant_bot_api.rs",
+      "signature": "fn assistant_bot_artifact( _state: State<'_, AppState>, request: AssistantBotArtifactRequest, ) -> Result<Value, String>",
+      "remoteWorkspacePolicy": "WorkspaceAgnostic"
+    },
+    {
+      "id": "assistant_bot_bootstrap",
+      "moduleId": "assistant_bot",
+      "capabilityId": "feature.ai-assistant",
+      "capabilityIds": [
+        "feature.ai-assistant"
+      ],
+      "documentedItemIds": [
+        "feature.ai-assistant:assistant-bot-collaboration"
+      ],
+      "visibility": "documented",
+      "rustPath": "assistant_bot_bootstrap",
+      "sourceFile": "src/apps/desktop/src/api/assistant_bot_api.rs",
+      "signature": "fn assistant_bot_bootstrap( state: State<'_, AppState>, request: AssistantBotBootstrapRequest, ) -> Result<AssistantBotBootstrapResponse, String>",
+      "remoteWorkspacePolicy": "WorkspaceAgnostic"
+    },
+    {
+      "id": "assistant_bot_create_assistant",
+      "moduleId": "assistant_bot",
+      "capabilityId": "feature.ai-assistant",
+      "capabilityIds": [
+        "feature.ai-assistant"
+      ],
+      "documentedItemIds": [
+        "feature.ai-assistant:assistant-bot-collaboration"
+      ],
+      "visibility": "documented",
+      "rustPath": "assistant_bot_create_assistant",
+      "sourceFile": "src/apps/desktop/src/api/assistant_bot_api.rs",
+      "signature": "fn assistant_bot_create_assistant( _state: State<'_, AppState>, request: AssistantBotCreateAssistantRequest, ) -> Result<Value, String>",
+      "remoteWorkspacePolicy": "WorkspaceAgnostic"
+    },
+    {
+      "id": "assistant_bot_create_group_topic",
+      "moduleId": "assistant_bot",
+      "capabilityId": "feature.ai-assistant",
+      "capabilityIds": [
+        "feature.ai-assistant"
+      ],
+      "documentedItemIds": [
+        "feature.ai-assistant:assistant-bot-collaboration"
+      ],
+      "visibility": "documented",
+      "rustPath": "assistant_bot_create_group_topic",
+      "sourceFile": "src/apps/desktop/src/api/assistant_bot_api.rs",
+      "signature": "fn assistant_bot_create_group_topic( _state: State<'_, AppState>, request: AssistantBotCreateGroupTopicRequest, ) -> Result<Value, String>",
+      "remoteWorkspacePolicy": "WorkspaceAgnostic"
+    },
+    {
+      "id": "assistant_bot_demo_routine",
+      "moduleId": "assistant_bot",
+      "capabilityId": "feature.ai-assistant",
+      "capabilityIds": [
+        "feature.ai-assistant"
+      ],
+      "documentedItemIds": [
+        "feature.ai-assistant:assistant-bot-collaboration"
+      ],
+      "visibility": "documented",
+      "rustPath": "assistant_bot_demo_routine",
+      "sourceFile": "src/apps/desktop/src/api/assistant_bot_api.rs",
+      "signature": "fn assistant_bot_demo_routine( _state: State<'_, AppState>, request: AssistantBotDemoRoutineRequest, ) -> Result<Value, String>",
+      "remoteWorkspacePolicy": "WorkspaceAgnostic"
+    },
+    {
+      "id": "assistant_bot_desktop_takeover",
+      "moduleId": "assistant_bot",
+      "capabilityId": "feature.ai-assistant",
+      "capabilityIds": [
+        "feature.ai-assistant"
+      ],
+      "documentedItemIds": [
+        "feature.ai-assistant:assistant-bot-collaboration"
+      ],
+      "visibility": "documented",
+      "rustPath": "assistant_bot_desktop_takeover",
+      "sourceFile": "src/apps/desktop/src/api/assistant_bot_api.rs",
+      "signature": "fn assistant_bot_desktop_takeover( _state: State<'_, AppState>, request: AssistantBotDesktopTakeoverRequest, ) -> Result<Value, String>",
+      "remoteWorkspacePolicy": "WorkspaceAgnostic"
+    },
+    {
+      "id": "assistant_bot_edit_assistant",
+      "moduleId": "assistant_bot",
+      "capabilityId": "feature.ai-assistant",
+      "capabilityIds": [
+        "feature.ai-assistant"
+      ],
+      "documentedItemIds": [
+        "feature.ai-assistant:assistant-bot-collaboration"
+      ],
+      "visibility": "documented",
+      "rustPath": "assistant_bot_edit_assistant",
+      "sourceFile": "src/apps/desktop/src/api/assistant_bot_api.rs",
+      "signature": "fn assistant_bot_edit_assistant( _state: State<'_, AppState>, request: AssistantBotEditAssistantRequest, ) -> Result<Value, String>",
+      "remoteWorkspacePolicy": "WorkspaceAgnostic"
+    },
+    {
+      "id": "assistant_bot_get_topic_view",
+      "moduleId": "assistant_bot",
+      "capabilityId": "feature.ai-assistant",
+      "capabilityIds": [
+        "feature.ai-assistant"
+      ],
+      "documentedItemIds": [
+        "feature.ai-assistant:assistant-bot-collaboration"
+      ],
+      "visibility": "documented",
+      "rustPath": "assistant_bot_get_topic_view",
+      "sourceFile": "src/apps/desktop/src/api/assistant_bot_api.rs",
+      "signature": "fn assistant_bot_get_topic_view( _state: State<'_, AppState>, request: AssistantBotGetTopicViewRequest, ) -> Result<Value, String>",
+      "remoteWorkspacePolicy": "WorkspaceAgnostic"
+    },
+    {
+      "id": "assistant_bot_handoff_task",
+      "moduleId": "assistant_bot",
+      "capabilityId": "feature.ai-assistant",
+      "capabilityIds": [
+        "feature.ai-assistant"
+      ],
+      "documentedItemIds": [
+        "feature.ai-assistant:assistant-bot-collaboration"
+      ],
+      "visibility": "documented",
+      "rustPath": "assistant_bot_handoff_task",
+      "sourceFile": "src/apps/desktop/src/api/assistant_bot_api.rs",
+      "signature": "fn assistant_bot_handoff_task( _state: State<'_, AppState>, request: AssistantBotHandoffTaskRequest, ) -> Result<Value, String>",
+      "remoteWorkspacePolicy": "WorkspaceAgnostic"
+    },
+    {
+      "id": "assistant_bot_inbox",
+      "moduleId": "assistant_bot",
+      "capabilityId": "feature.ai-assistant",
+      "capabilityIds": [
+        "feature.ai-assistant"
+      ],
+      "documentedItemIds": [
+        "feature.ai-assistant:assistant-bot-collaboration"
+      ],
+      "visibility": "documented",
+      "rustPath": "assistant_bot_inbox",
+      "sourceFile": "src/apps/desktop/src/api/assistant_bot_api.rs",
+      "signature": "fn assistant_bot_inbox( _state: State<'_, AppState>, request: AssistantBotInboxRequest, ) -> Result<Value, String>",
+      "remoteWorkspacePolicy": "WorkspaceAgnostic"
+    },
+    {
+      "id": "assistant_bot_manage_memory",
+      "moduleId": "assistant_bot",
+      "capabilityId": "feature.ai-assistant",
+      "capabilityIds": [
+        "feature.ai-assistant"
+      ],
+      "documentedItemIds": [
+        "feature.ai-assistant:assistant-bot-collaboration"
+      ],
+      "visibility": "documented",
+      "rustPath": "assistant_bot_manage_memory",
+      "sourceFile": "src/apps/desktop/src/api/assistant_bot_api.rs",
+      "signature": "fn assistant_bot_manage_memory( _state: State<'_, AppState>, request: AssistantBotMemoryRequest, ) -> Result<Value, String>",
+      "remoteWorkspacePolicy": "WorkspaceAgnostic"
+    },
+    {
+      "id": "assistant_bot_manage_trigger",
+      "moduleId": "assistant_bot",
+      "capabilityId": "feature.ai-assistant",
+      "capabilityIds": [
+        "feature.ai-assistant"
+      ],
+      "documentedItemIds": [
+        "feature.ai-assistant:assistant-bot-collaboration"
+      ],
+      "visibility": "documented",
+      "rustPath": "assistant_bot_manage_trigger",
+      "sourceFile": "src/apps/desktop/src/api/assistant_bot_api.rs",
+      "signature": "fn assistant_bot_manage_trigger( _state: State<'_, AppState>, request: AssistantBotTriggerRequest, ) -> Result<Value, String>",
+      "remoteWorkspacePolicy": "WorkspaceAgnostic"
+    },
+    {
+      "id": "assistant_bot_open_primary_chat",
+      "moduleId": "assistant_bot",
+      "capabilityId": "feature.ai-assistant",
+      "capabilityIds": [
+        "feature.ai-assistant"
+      ],
+      "documentedItemIds": [
+        "feature.ai-assistant:assistant-bot-collaboration"
+      ],
+      "visibility": "documented",
+      "rustPath": "assistant_bot_open_primary_chat",
+      "sourceFile": "src/apps/desktop/src/api/assistant_bot_api.rs",
+      "signature": "fn assistant_bot_open_primary_chat( _state: State<'_, AppState>, request: AssistantBotOpenPrimaryChatRequest, ) -> Result<Value, String>",
+      "remoteWorkspacePolicy": "WorkspaceAgnostic"
+    },
+    {
+      "id": "assistant_bot_send_message",
+      "moduleId": "assistant_bot",
+      "capabilityId": "feature.ai-assistant",
+      "capabilityIds": [
+        "feature.ai-assistant"
+      ],
+      "documentedItemIds": [
+        "feature.ai-assistant:assistant-bot-collaboration"
+      ],
+      "visibility": "documented",
+      "rustPath": "assistant_bot_send_message",
+      "sourceFile": "src/apps/desktop/src/api/assistant_bot_api.rs",
+      "signature": "fn assistant_bot_send_message( _state: State<'_, AppState>, request: AssistantBotSendMessageRequest, ) -> Result<Value, String>",
+      "remoteWorkspacePolicy": "WorkspaceAgnostic"
+    },
+    {
+      "id": "assistant_bot_set_default_engine",
+      "moduleId": "assistant_bot",
+      "capabilityId": "feature.ai-assistant",
+      "capabilityIds": [
+        "feature.ai-assistant"
+      ],
+      "documentedItemIds": [
+        "feature.ai-assistant:assistant-bot-collaboration"
+      ],
+      "visibility": "documented",
+      "rustPath": "assistant_bot_set_default_engine",
+      "sourceFile": "src/apps/desktop/src/api/assistant_bot_api.rs",
+      "signature": "fn assistant_bot_set_default_engine( _state: State<'_, AppState>, request: AssistantBotSetDefaultEngineRequest, ) -> Result<Value, String>",
+      "remoteWorkspacePolicy": "WorkspaceAgnostic"
+    },
+    {
+      "id": "assistant_bot_start_run",
+      "moduleId": "assistant_bot",
+      "capabilityId": "feature.ai-assistant",
+      "capabilityIds": [
+        "feature.ai-assistant"
+      ],
+      "documentedItemIds": [
+        "feature.ai-assistant:assistant-bot-collaboration"
+      ],
+      "visibility": "documented",
+      "rustPath": "assistant_bot_start_run",
+      "sourceFile": "src/apps/desktop/src/api/assistant_bot_api.rs",
+      "signature": "fn assistant_bot_start_run( _state: State<'_, AppState>, request: AssistantBotStartRunRequest, ) -> Result<Value, String>",
+      "remoteWorkspacePolicy": "WorkspaceAgnostic"
+    },
+    {
+      "id": "assistant_bot_submit_run_report",
+      "moduleId": "assistant_bot",
+      "capabilityId": "feature.ai-assistant",
+      "capabilityIds": [
+        "feature.ai-assistant"
+      ],
+      "documentedItemIds": [
+        "feature.ai-assistant:assistant-bot-collaboration"
+      ],
+      "visibility": "documented",
+      "rustPath": "assistant_bot_submit_run_report",
+      "sourceFile": "src/apps/desktop/src/api/assistant_bot_api.rs",
+      "signature": "fn assistant_bot_submit_run_report( _state: State<'_, AppState>, request: AssistantBotSubmitRunReportRequest, ) -> Result<Value, String>",
+      "remoteWorkspacePolicy": "WorkspaceAgnostic"
     },
     {
       "id": "bot_channel_connect",
@@ -3066,7 +3354,7 @@
       "visibility": "documented",
       "rustPath": "fork_session",
       "sourceFile": "src/apps/desktop/src/api/session_api.rs",
-      "signature": "fn fork_session( request: ForkSessionRequest, runtime: State<'_, DesktopRuntimeContext>, ) -> Result<ForkSessionResponse, String>",
+      "signature": "fn fork_session( request: ForkSessionRequest, app_state: State<'_, AppState>, runtime: State<'_, DesktopRuntimeContext>, ) -> Result<ForkSessionResponse, String>",
       "remoteWorkspacePolicy": "RemoteRouted"
     },
     {
@@ -10751,7 +11039,7 @@
       "visibility": "documented",
       "rustPath": "api::session_policy_api::submit_user_message",
       "sourceFile": "src/apps/desktop/src/api/session_policy_api.rs",
-      "signature": "fn submit_user_message( runtime: State<'_, DesktopRuntimeContext>, coordinator: State<'_, Arc<ConversationCoordinator>>, scheduler: State<'_, Arc<DialogScheduler>>, request: SubmitUserMessageRequest, ) -> Result<SubmitUserMessageResponse, String>",
+      "signature": "fn submit_user_message( app_state: State<'_, AppState>, app_handle: HostHandle, runtime: State<'_, DesktopRuntimeContext>, coordinator: State<'_, Arc<ConversationCoordinator>>, scheduler: State<'_, Arc<DialogScheduler>>, request: SubmitUserMessageRequest, ) -> Result<SubmitUserMessageResponse, String>",
       "remoteWorkspacePolicy": "RemoteRouted"
     },
     {

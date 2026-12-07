@@ -26,6 +26,10 @@ Collaborate in durable project sessions: switch between Standard, Ultimate, Deep
 
 ## 完整功能清单 / Everything included
 
+- **智能体可定位入口，需交互完成 / Agent opens; interaction required** · 个人助理主聊、群聊交接、主动跟进、示范学习与跨端审批
+  - Personal assistant primary chat, group handoff, proactive follow-up, demo learning, and cross-device approvals
+  - 说明：围绕长期助理联系人开展稳定主聊与群聊协作，支持并行委托、任务补充、专业助理交接、ACP 引擎切换、事件触发与回访、示范录制生成可版本化流程、作用域记忆隔离与物理桌面接管。
+  - Why & how: Work with long-lived assistant contacts across unified primary and group chats, supporting concurrent delegations, mid-run task supplements, specialist handoffs, per-run ACP engine selection, event/check-back triggers, demonstration-to-routine publishing, scoped memory isolation, and immediate human desktop takeover.
 - **智能体可直接控制 / Direct Agent control** · 打开会话场景并快速新建一个 AI 会话
   - Open the Session view and start a new AI conversation
   - 说明：可在当前项目、指定 Git Worktree 或个人助理下新建会话，每个会话都可以作为独立标签页保留在顶部栏。

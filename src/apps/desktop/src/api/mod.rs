@@ -10,6 +10,7 @@ pub mod account_records_ssh;
 pub mod acp_client_api;
 pub mod agentic_api;
 pub mod app_state;
+pub mod assistant_bot_api;
 pub mod browser_api;
 pub mod browser_control_api;
 pub mod btw_api;

@@ -70,6 +70,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 pub use api::*;
 
 use api::acp_client_api::*;
+use api::assistant_bot_api::*;
 use api::clipboard_file_api::*;
 use api::commands::*;
 use api::computer_use_api::*;
@@ -582,6 +583,24 @@ macro_rules! backend_commands {
 }
 
 backend_commands![
+    assistant_bot_approval,
+    assistant_bot_artifact,
+    assistant_bot_bootstrap,
+    assistant_bot_create_assistant,
+    assistant_bot_create_group_topic,
+    assistant_bot_demo_routine,
+    assistant_bot_desktop_takeover,
+    assistant_bot_edit_assistant,
+    assistant_bot_get_topic_view,
+    assistant_bot_handoff_task,
+    assistant_bot_inbox,
+    assistant_bot_manage_memory,
+    assistant_bot_manage_trigger,
+    assistant_bot_open_primary_chat,
+    assistant_bot_send_message,
+    assistant_bot_set_default_engine,
+    assistant_bot_start_run,
+    assistant_bot_submit_run_report,
     backend_protocol::native_commands::miniapp_presentation,
     api::miniapp_api::miniapp_shell_call,
     miniapp_web_host::mark_miniapp_web_surface_ready,

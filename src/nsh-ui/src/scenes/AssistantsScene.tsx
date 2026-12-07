@@ -122,6 +122,7 @@ import {
   libraryTouchStyle,
 } from "./LibraryChrome";
 import { AssistantRoutinesSection } from "./RoutinesScene";
+import { AssistantBotWorkbench } from "../ui/AssistantBotWorkbench";
 import {
   MarkdownDocumentEditor,
   MarkdownPreview,
@@ -1144,6 +1145,7 @@ function AssistantSessionsPane(props: { assistant: AssistantWorkspaceView }) {
           </If>
         </View>
         <If when={assistantCatalogDevice() === deviceContext()}>
+          <AssistantBotWorkbench assistantWorkspaceId={props.assistant.id} />
           <AssistantRoutinesSection
             workspace={{ workspaceId: props.assistant.id, workspacePath: props.assistant.rootPath }}
             assistantSessions={assistantSessions}

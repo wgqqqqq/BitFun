@@ -899,6 +899,39 @@
       ],
       "items": [
         {
+          "id": "assistant-bot-collaboration",
+          "titleZh": "个人助理主聊、群聊交接、主动跟进、示范学习与跨端审批",
+          "titleEn": "Personal assistant primary chat, group handoff, proactive follow-up, demo learning, and cross-device approvals",
+          "descriptionZh": "围绕长期助理联系人开展稳定主聊与群聊协作，支持并行委托、任务补充、专业助理交接、ACP 引擎切换、事件触发与回访、示范录制生成可版本化流程、作用域记忆隔离与物理桌面接管。",
+          "descriptionEn": "Work with long-lived assistant contacts across unified primary and group chats, supporting concurrent delegations, mid-run task supplements, specialist handoffs, per-run ACP engine selection, event/check-back triggers, demonstration-to-routine publishing, scoped memory isolation, and immediate human desktop takeover.",
+          "control": {
+            "kind": "open",
+            "reasonCode": "unstructuredInteraction",
+            "reasonZh": "个人助理主聊、群聊交接与任务审批需要查看实时消息流、任务卡和产物详情；智能体可打开助理工作台供你继续操作。",
+            "reasonEn": "Assistant primary chat, group handoffs, and approvals depend on live message streams, task cards, and artifacts; open the Assistant workbench to continue interactively."
+          },
+          "evidence": [
+            "command:assistant_bot_approval",
+            "command:assistant_bot_artifact",
+            "command:assistant_bot_bootstrap",
+            "command:assistant_bot_create_assistant",
+            "command:assistant_bot_create_group_topic",
+            "command:assistant_bot_demo_routine",
+            "command:assistant_bot_desktop_takeover",
+            "command:assistant_bot_edit_assistant",
+            "command:assistant_bot_get_topic_view",
+            "command:assistant_bot_handoff_task",
+            "command:assistant_bot_inbox",
+            "command:assistant_bot_manage_memory",
+            "command:assistant_bot_manage_trigger",
+            "command:assistant_bot_open_primary_chat",
+            "command:assistant_bot_send_message",
+            "command:assistant_bot_set_default_engine",
+            "command:assistant_bot_start_run",
+            "command:assistant_bot_submit_run_report"
+          ]
+        },
+        {
           "id": "create-session",
           "titleZh": "打开会话场景并快速新建一个 AI 会话",
           "titleEn": "Open the Session view and start a new AI conversation",
@@ -1871,7 +1904,7 @@
             "options": []
           },
           "evidence": [
-            "source:src/nsh-ui/src/assistantStore.ts#ASSISTANT_AVATAR_PRESETS"
+            "source:src/nsh-ui/src/ui/studio.tsx#ASSISTANT_AVATAR_PRESETS"
           ]
         },
         {
@@ -14447,6 +14480,9 @@
       "capabilityId": "feature.projects"
     },
     "agentic": {
+      "capabilityId": "feature.ai-assistant"
+    },
+    "assistant_bot": {
       "capabilityId": "feature.ai-assistant"
     },
     "obp": {

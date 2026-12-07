@@ -181,6 +181,8 @@ const LIVE_VIEW_ON_PAGE_DEVICE: &str =
     "a live view reads the page on the device whose window holds it; the conversationId only picks among that device's pages";
 const SNAPSHOT_STORAGE_ON_CHOSEN_DEVICE: &str =
     "snapshot cleanup targets the chosen device's snapshot store, which may include closed or removed workspaces absent from the active fleet index";
+const ASSISTANT_BOT_ON_TOPIC_OR_EXEC_HOST: &str =
+    "assistant-bot orchestration targets the chosen topic host or execution host device; backing session or workspace refs inside the payload are host-local bindings, not fleet owner keys";
 
 use FleetEntity::{Session, Terminal, Workspace};
 
@@ -217,6 +219,24 @@ const FLEET_ROUTES: &[FleetRouting] = &[
     target("apply_patch"),
     owner("archive_all_sessions",                                      Workspace, "request.workspace_id"),
     owner("archive_session",                                           Session,   "request.session_id"),
+    target("assistant_bot_approval"),
+    target("assistant_bot_artifact"),
+    target("assistant_bot_bootstrap"),
+    target("assistant_bot_create_assistant"),
+    target("assistant_bot_create_group_topic"),
+    target("assistant_bot_demo_routine"),
+    target("assistant_bot_desktop_takeover"),
+    target("assistant_bot_edit_assistant"),
+    target("assistant_bot_get_topic_view"),
+    target("assistant_bot_handoff_task"),
+    target("assistant_bot_inbox"),
+    target("assistant_bot_manage_memory"),
+    target("assistant_bot_manage_trigger"),
+    target_because("assistant_bot_open_primary_chat", ASSISTANT_BOT_ON_TOPIC_OR_EXEC_HOST),
+    target("assistant_bot_send_message"),
+    target("assistant_bot_set_default_engine"),
+    target_because("assistant_bot_start_run", ASSISTANT_BOT_ON_TOPIC_OR_EXEC_HOST),
+    target("assistant_bot_submit_run_report"),
     target("bot_channel_connect"),
     target("bot_channel_deliver"),
     target("bot_channel_export_handoff"),

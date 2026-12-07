@@ -1130,6 +1130,9 @@ impl FleetHost {
             on_local_event,
         } = parts;
         let sink: Arc<dyn super::FleetEventSink> = Arc::clone(&hub) as _;
+        let attention_read_path = cache_path
+            .as_ref()
+            .map(|p| p.with_file_name("fleet_attention_read.json"));
         let index = FleetIndex::new(device_id.clone(), cache_path, Some(sink));
         let presence: Arc<dyn FleetPresenceSource> = Arc::new(DepartedDevices {
             inner: presence,
@@ -1150,11 +1153,19 @@ impl FleetHost {
                 Arc::clone(&transport),
             )
         };
-        let attention = FleetAttention::new(
-            Arc::clone(&index),
-            Arc::clone(&transport),
-            Some(Arc::clone(&hub) as Arc<dyn super::FleetEventSink>),
-        );
+        let attention = match attention_read_path {
+            Some(path) => FleetAttention::with_persistent_read_store(
+                Arc::clone(&index),
+                Arc::clone(&transport),
+                Some(Arc::clone(&hub) as Arc<dyn super::FleetEventSink>),
+                path,
+            ),
+            None => FleetAttention::new(
+                Arc::clone(&index),
+                Arc::clone(&transport),
+                Some(Arc::clone(&hub) as Arc<dyn super::FleetEventSink>),
+            ),
+        };
         let sync = FleetSync::new(
             Arc::clone(&index),
             Arc::clone(&backend),

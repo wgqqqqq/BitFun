@@ -1,0 +1,553 @@
+// Thin display-and-intent store for Assistant Bot 2.0.X in NSH UI.
+//
+// All business rules, identity resolution, routing, task/run ownership, approvals,
+// trigger deduplication, and memory visibility live in the Rust host (`assistant_bot_*`).
+// This store keeps only host projections, fine-grained signals, and a client-side
+// pending-delivery queue (keyed by stable `clientMessageId`) for when a mobile or
+// browser controller temporarily cannot reach the topic host.
+
+import { computed, signal } from "nsh";
+import { invokeCommand, listenEvent, type InvokeCommandOptions } from "./bridge";
+import { isCommandUnavailable } from "./hostCommands";
+
+export type AssistantEngineKind =
+  | { kind: "built_in_claw" }
+  | { kind: "acp_agent"; agentId: string; profileId?: string | null };
+
+export interface AssistantWorkspaceBindingView {
+  deviceId: string;
+  workspaceId: string;
+  displayName?: string;
+  supportsAcp?: boolean;
+  supportsGitDispatch?: boolean;
+  isAssistantHome?: boolean;
+}
+
+export interface AssistantProfileView {
+  id: string;
+  name: string;
+  role: string;
+  personaSummary?: string;
+  avatar?: string | null;
+  emoji?: string | null;
+  defaultEngine: AssistantEngineKind;
+  allowedEngines: AssistantEngineKind[];
+  primaryTopicId?: string | null;
+  writerHostDeviceId: string;
+  authorizedDevices: string[];
+  authorizedWorkspaces: AssistantWorkspaceBindingView[];
+  isPrimaryForDevice?: boolean;
+  isAccountDefault?: boolean;
+  version: number;
+}
+
+export interface TopicRecordView {
+  id: string;
+  kind: "primary_chat" | "direct_chat" | "group_chat" | "side_topic" | string;
+  title: string;
+  writerHostDeviceId: string;
+  ownerAssistantId?: string | null;
+  memberAssistantIds: string[];
+  backingSessionId?: string | null;
+  backingWorkspaceId?: string | null;
+  pinnedTaskIds: string[];
+  version: number;
+}
+
+export interface ArtifactRefView {
+  artifactId: string;
+  sourceDeviceId: string;
+  sourceWorkspaceId?: string | null;
+  taskId: string;
+  runId: string;
+  runGeneration: number;
+  mediaType: string;
+  title: string;
+  sizeBytes: number;
+  visibility: string;
+  fetchLocator: string;
+  revoked?: boolean;
+}
+
+export interface TopicMessageView {
+  id: string;
+  topicId: string;
+  clientMessageId?: string | null;
+  sender:
+    | { kind: "user"; deviceId: string }
+    | { kind: "assistant"; assistantId: string }
+    | { kind: "system" };
+  body: string;
+  mentions: string[];
+  deliveryState:
+    | { kind: "pending_delivery" }
+    | { kind: "confirmed" }
+    | { kind: "delivered" }
+    | { kind: "failed"; reason: string };
+  linkedTaskId?: string | null;
+  linkedRunId?: string | null;
+  artifactRefs: ArtifactRefView[];
+  createdAtMs: number;
+}
+
+export interface TaskRecordView {
+  id: string;
+  parentTaskId?: string | null;
+  ownerAssistantId: string;
+  replyTopicId: string;
+  title: string;
+  objective: string;
+  constraints: string[];
+  status: { kind: string; reason?: string; deviceId?: string; approvalId?: string };
+  ownershipGeneration: number;
+  activeRunId?: string | null;
+  targetDeviceId?: string | null;
+  summary?: string | null;
+  artifactRefs: ArtifactRefView[];
+}
+
+export interface RunRecordView {
+  runId: string;
+  taskId: string;
+  ownershipGeneration: number;
+  assistantId: string;
+  engine: AssistantEngineKind;
+  targetDeviceId: string;
+  targetWorkspaceId?: string | null;
+  routineId?: string | null;
+  routineVersion?: number | null;
+  status: string;
+  resultSummary?: string | null;
+}
+
+export interface TriggerSpecView {
+  triggerId: string;
+  title: string;
+  assistantId: string;
+  targetDeviceId: string;
+  replyTopicId: string;
+  state: string;
+  occurrenceCount: number;
+}
+
+export interface ApprovalRecordView {
+  approvalId: string;
+  taskId: string;
+  runId: string;
+  assistantId: string;
+  topicId: string;
+  executionHostDeviceId: string;
+  title: string;
+  summary: string;
+  binding: { actionKind: string; target: string; canonicalPayloadSha256: string };
+  status: string;
+  decidedByDeviceId?: string | null;
+}
+
+export interface NotificationRecordView {
+  notificationId: string;
+  assistantId: string;
+  taskId?: string | null;
+  topicId: string;
+  title: string;
+  summary: string;
+  kind: string;
+  readState: { read: boolean };
+  revision: number;
+}
+
+export interface DeviceExecutionCapabilitiesView {
+  deviceId: string;
+  deviceName: string;
+  online: boolean;
+  isAlwaysOnHost: boolean;
+  hasGraphicalSession: boolean;
+  hasBrowser: boolean;
+  availableAcpAgents: string[];
+}
+
+export interface PendingOutboundMessage {
+  clientMessageId: string;
+  topicId: string;
+  body: string;
+  mentions: string[];
+  intent:
+    | { kind: "auto" }
+    | { kind: "new_task" }
+    | { kind: "supplement_task"; taskId: string };
+  targetDeviceId?: string;
+  createdAtMs: number;
+}
+
+export const botSupported = signal(true);
+export const botLoading = signal(false);
+export const botError = signal("");
+export const botNotice = signal("");
+export const botRevision = signal(0);
+
+export const botAssistants = signal<AssistantProfileView[]>([]);
+export const botTopics = signal<TopicRecordView[]>([]);
+export const botTasks = signal<TaskRecordView[]>([]);
+export const botTriggers = signal<TriggerSpecView[]>([]);
+export const botDevices = signal<DeviceExecutionCapabilitiesView[]>([]);
+export const botPrimaryAssistantId = signal<string | null>(null);
+
+export const activeBotTopic = signal<TopicRecordView | null>(null);
+export const activeBotMessages = signal<TopicMessageView[]>([]);
+export const activeBotTasks = signal<TaskRecordView[]>([]);
+export const activeBotRuns = signal<RunRecordView[]>([]);
+export const pendingOutboundMessages = signal<PendingOutboundMessage[]>([]);
+
+export const botInboxUnread = signal(0);
+export const botInboxNotifications = signal<NotificationRecordView[]>([]);
+export const botPendingApprovals = signal<ApprovalRecordView[]>([]);
+export const botTakeoverActive = signal(false);
+
+export const botActiveTab = signal<"chat" | "tasks" | "triggers" | "inbox">("chat");
+export const botDraftInput = signal("");
+export const botSupplementTaskId = signal<string | null>(null);
+
+export const activeTopicCombinedMessages = computed<TopicMessageView[]>(() => {
+  const topicId = activeBotTopic()?.id;
+  const confirmed = activeBotMessages();
+  if (!topicId) return confirmed;
+  const pending: TopicMessageView[] = pendingOutboundMessages()
+    .filter(item => item.topicId === topicId)
+    .map(item => ({
+      id: `local_${item.clientMessageId}`,
+      topicId: item.topicId,
+      clientMessageId: item.clientMessageId,
+      sender: { kind: "user", deviceId: "local" },
+      body: item.body,
+      mentions: item.mentions,
+      deliveryState: { kind: "pending_delivery" },
+      artifactRefs: [],
+      createdAtMs: item.createdAtMs,
+    }));
+  return [...confirmed, ...pending];
+});
+
+let unlistenBotChanged: (() => void) | null = null;
+
+function errMsg(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** Bootstrap the Assistant Bot host state and subscribe to `assistant_bot://changed`. */
+export async function bootstrapAssistantBot(
+  opts: { deviceId?: string; accountId?: string } = {},
+  invokeOpts?: InvokeCommandOptions,
+): Promise<boolean> {
+  botLoading.set(true);
+  botError.set("");
+  try {
+    const res = await invokeCommand<Record<string, unknown>>(
+      "assistant_bot_bootstrap",
+      opts,
+      invokeOpts,
+    );
+    botSupported.set(true);
+    botAssistants.set((res.assistants as AssistantProfileView[]) ?? []);
+    botTopics.set((res.topics as TopicRecordView[]) ?? []);
+    botTasks.set((res.tasks as TaskRecordView[]) ?? []);
+    botTriggers.set((res.triggers as TriggerSpecView[]) ?? []);
+    botDevices.set((res.deviceCapabilities as DeviceExecutionCapabilitiesView[]) ?? []);
+    botPrimaryAssistantId.set((res.primaryAssistantId as string | null) ?? null);
+    botRevision.set(Number(res.revision ?? 0));
+
+    if (!unlistenBotChanged) {
+      unlistenBotChanged = await listenEvent("assistant_bot://changed", () => {
+        const topic = activeBotTopic();
+        if (topic) {
+          void loadTopicView(topic.id, invokeOpts);
+        }
+        void refreshBotInbox(undefined, invokeOpts);
+      });
+    }
+    return true;
+  } catch (error) {
+    if (isCommandUnavailable(error)) {
+      botSupported.set(false);
+      return false;
+    }
+    botError.set(errMsg(error));
+    return false;
+  } finally {
+    botLoading.set(false);
+  }
+}
+
+export function disposeAssistantBotListener(): void {
+  if (unlistenBotChanged) {
+    unlistenBotChanged();
+    unlistenBotChanged = null;
+  }
+}
+
+/** Open or converge onto an assistant's unique primary chat topic. */
+export async function openAssistantPrimaryChat(
+  assistantId?: string,
+  invokeOpts?: InvokeCommandOptions,
+): Promise<TopicRecordView | null> {
+  botError.set("");
+  try {
+    const res = await invokeCommand<Record<string, unknown>>(
+      "assistant_bot_open_primary_chat",
+      assistantId ? { assistantId } : {},
+      invokeOpts,
+    );
+    const topic = (res.topic as TopicRecordView) ?? null;
+    activeBotTopic.set(topic);
+    activeBotMessages.set((res.messages as TopicMessageView[]) ?? []);
+    activeBotTasks.set((res.tasks as TaskRecordView[]) ?? []);
+    botRevision.set(Number(res.revision ?? botRevision()));
+    if (topic) {
+      await flushPendingOutboundMessages(topic.id, invokeOpts);
+    }
+    return topic;
+  } catch (error) {
+    botError.set(errMsg(error));
+    return null;
+  }
+}
+
+export async function loadTopicView(
+  topicId: string,
+  invokeOpts?: InvokeCommandOptions,
+): Promise<void> {
+  try {
+    const res = await invokeCommand<Record<string, unknown>>(
+      "assistant_bot_get_topic_view",
+      { topicId },
+      invokeOpts,
+    );
+    activeBotTopic.set((res.topic as TopicRecordView) ?? null);
+    activeBotMessages.set((res.messages as TopicMessageView[]) ?? []);
+    activeBotTasks.set((res.tasks as TaskRecordView[]) ?? []);
+    activeBotRuns.set((res.runs as RunRecordView[]) ?? []);
+    botRevision.set(Number(res.revision ?? botRevision()));
+  } catch (error) {
+    botError.set(errMsg(error));
+  }
+}
+
+/**
+ * Send a message into the active topic.
+ * If the topic host is unreachable, stages the message locally as `PendingDelivery`
+ * with a stable `clientMessageId` so reconnecting flushes it idempotently.
+ */
+export async function sendBotTopicMessage(
+  params: {
+    topicId: string;
+    body: string;
+    mentions?: string[];
+    intent?:
+      | { kind: "auto" }
+      | { kind: "new_task" }
+      | { kind: "supplement_task"; taskId: string };
+    targetDeviceId?: string;
+    clientMessageId?: string;
+  },
+  invokeOpts?: InvokeCommandOptions,
+): Promise<{ delivered: boolean; task?: TaskRecordView }> {
+  const clientMessageId =
+    params.clientMessageId ?? `cmsg_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  const intent = params.intent ?? { kind: "new_task" };
+  const mentions = params.mentions ?? [];
+
+  try {
+    const res = await invokeCommand<Record<string, unknown>>(
+      "assistant_bot_send_message",
+      {
+        topicId: params.topicId,
+        clientMessageId,
+        sender: { kind: "user", deviceId: "controller" },
+        body: params.body,
+        mentions,
+        intent,
+        targetDeviceId: params.targetDeviceId,
+      },
+      invokeOpts,
+    );
+    const msg = res.message as TopicMessageView | undefined;
+    const task = res.task as TaskRecordView | undefined;
+    if (msg && activeBotTopic()?.id === params.topicId) {
+      const existing = activeBotMessages();
+      if (!existing.some(item => item.id === msg.id)) {
+        activeBotMessages.set([...existing, msg]);
+      }
+    }
+    if (task) {
+      const prev = activeBotTasks();
+      const idx = prev.findIndex(t => t.id === task.id);
+      activeBotTasks.set(idx >= 0 ? [...prev.slice(0, idx), task, ...prev.slice(idx + 1)] : [...prev, task]);
+    }
+    pendingOutboundMessages.update(list =>
+      list.filter(item => item.clientMessageId !== clientMessageId),
+    );
+    botRevision.set(Number(res.revision ?? botRevision()));
+    return { delivered: true, task };
+  } catch (error) {
+    // Stage locally as PendingDelivery when topic host cannot be reached.
+    const staged: PendingOutboundMessage = {
+      clientMessageId,
+      topicId: params.topicId,
+      body: params.body,
+      mentions,
+      intent,
+      targetDeviceId: params.targetDeviceId,
+      createdAtMs: Date.now(),
+    };
+    pendingOutboundMessages.update(list =>
+      list.some(item => item.clientMessageId === clientMessageId) ? list : [...list, staged],
+    );
+    botNotice.set("Pending delivery — topic host unreachable; will send on reconnect.");
+    botError.set(errMsg(error));
+    return { delivered: false };
+  }
+}
+
+/** Flush queued offline messages idempotently when the topic host reconnects. */
+export async function flushPendingOutboundMessages(
+  topicId?: string,
+  invokeOpts?: InvokeCommandOptions,
+): Promise<number> {
+  const queue = pendingOutboundMessages().filter(item => !topicId || item.topicId === topicId);
+  let sent = 0;
+  for (const item of queue) {
+    const res = await sendBotTopicMessage(item, invokeOpts);
+    if (res.delivered) sent += 1;
+  }
+  return sent;
+}
+
+/** Switch an assistant's default engine (BuiltInClaw or ACP); takes effect on next new run. */
+export async function setAssistantDefaultEngine(
+  assistantId: string,
+  engine: AssistantEngineKind,
+  invokeOpts?: InvokeCommandOptions,
+): Promise<AssistantProfileView | null> {
+  try {
+    const res = await invokeCommand<Record<string, unknown>>(
+      "assistant_bot_set_default_engine",
+      { assistantId, engine },
+      invokeOpts,
+    );
+    const updated = res.assistant as AssistantProfileView;
+    botAssistants.update(list => list.map(a => (a.id === updated.id ? updated : a)));
+    return updated;
+  } catch (error) {
+    botError.set(errMsg(error));
+    return null;
+  }
+}
+
+/** Create a group chat topic with explicit room owner & server-enforced members. */
+export async function createBotGroupTopic(
+  title: string,
+  ownerAssistantId: string,
+  memberAssistantIds: string[],
+  invokeOpts?: InvokeCommandOptions,
+): Promise<TopicRecordView | null> {
+  try {
+    const res = await invokeCommand<Record<string, unknown>>(
+      "assistant_bot_create_group_topic",
+      { title, ownerAssistantId, memberAssistantIds },
+      invokeOpts,
+    );
+    const topic = res.topic as TopicRecordView;
+    botTopics.update(list => [...list, topic]);
+    activeBotTopic.set(topic);
+    return topic;
+  } catch (error) {
+    botError.set(errMsg(error));
+    return null;
+  }
+}
+
+/** Refresh durable Inbox projection (filtered optionally by assistant or task). */
+export async function refreshBotInbox(
+  filter?: { assistantId?: string; taskId?: string },
+  invokeOpts?: InvokeCommandOptions,
+): Promise<void> {
+  try {
+    const res = await invokeCommand<Record<string, unknown>>(
+      "assistant_bot_inbox",
+      { action: "project", ...filter },
+      invokeOpts,
+    );
+    botInboxUnread.set(Number(res.unreadCount ?? 0));
+    botInboxNotifications.set((res.notifications as NotificationRecordView[]) ?? []);
+    botPendingApprovals.set((res.pendingApprovals as ApprovalRecordView[]) ?? []);
+    botRevision.set(Number(res.revision ?? botRevision()));
+  } catch (error) {
+    if (!isCommandUnavailable(error)) botError.set(errMsg(error));
+  }
+}
+
+export async function markBotInboxRead(
+  assistantId?: string,
+  invokeOpts?: InvokeCommandOptions,
+): Promise<void> {
+  try {
+    await invokeCommand(
+      "assistant_bot_inbox",
+      { action: "mark_read", assistantId, throughRevision: botRevision() },
+      invokeOpts,
+    );
+    await refreshBotInbox(assistantId ? { assistantId } : undefined, invokeOpts);
+  } catch (error) {
+    botError.set(errMsg(error));
+  }
+}
+
+/** Submit an atomic approval decision directly to the execution host (even if topic host is offline). */
+export async function decideBotApproval(
+  approval: ApprovalRecordView,
+  approve: boolean,
+  topicHostOnline = true,
+  invokeOpts?: InvokeCommandOptions,
+): Promise<Record<string, unknown> | null> {
+  try {
+    const res = await invokeCommand<Record<string, unknown>>(
+      "assistant_bot_approval",
+      {
+        action: "decide",
+        approvalId: approval.approvalId,
+        approve,
+        providedPayloadSha256: approval.binding.canonicalPayloadSha256,
+        topicHostOnline,
+      },
+      { ...invokeOpts, target: approval.executionHostDeviceId },
+    );
+    await refreshBotInbox(undefined, invokeOpts);
+    return res;
+  } catch (error) {
+    botError.set(errMsg(error));
+    return null;
+  }
+}
+
+/** Immediately halt automated physical desktop input (human takeover) or release takeover. */
+export async function toggleDesktopHumanTakeover(
+  enableTakeover: boolean,
+  deviceId?: string,
+  invokeOpts?: InvokeCommandOptions,
+): Promise<boolean> {
+  try {
+    await invokeCommand(
+      "assistant_bot_desktop_takeover",
+      {
+        action: enableTakeover ? "trigger_takeover" : "clear_takeover",
+        deviceId,
+        reason: enableTakeover ? "User clicked Take Over Desktop" : undefined,
+      },
+      invokeOpts,
+    );
+    botTakeoverActive.set(enableTakeover);
+    return true;
+  } catch (error) {
+    botError.set(errMsg(error));
+    return false;
+  }
+}

@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "generatedFrom": "src/shared/interactive-capabilities/catalog.json",
-  "catalogDigest": "5edecd2244baea7a18851af30b5a7c0d232a25a2598662c0072d2fce670cb30d",
-  "count": 150,
+  "catalogDigest": "653567ba8c848f928573818176d66eacb2eeff6ec95752d060264db3e6ddbece",
+  "count": 151,
   "reasonCounts": {
     "externalAuth": 3,
     "secretEntry": 6,
-    "unstructuredInteraction": 115,
+    "unstructuredInteraction": 116,
     "visualSelection": 26
   },
   "entries": [
@@ -40,6 +40,39 @@
       },
       "evidence": [
         "source:src/crates/contracts/config-contracts/src/types.rs#pub sidebar: SidebarConfig"
+      ]
+    },
+    {
+      "capabilityId": "feature.ai-assistant",
+      "itemId": "assistant-bot-collaboration",
+      "titleZh": "个人助理主聊、群聊交接、主动跟进、示范学习与跨端审批",
+      "titleEn": "Personal assistant primary chat, group handoff, proactive follow-up, demo learning, and cross-device approvals",
+      "reasonCode": "unstructuredInteraction",
+      "reasonZh": "个人助理主聊、群聊交接与任务审批需要查看实时消息流、任务卡和产物详情；智能体可打开助理工作台供你继续操作。",
+      "reasonEn": "Assistant primary chat, group handoffs, and approvals depend on live message streams, task cards, and artifacts; open the Assistant workbench to continue interactively.",
+      "presentationTarget": {
+        "kind": "scene",
+        "sceneId": "session"
+      },
+      "evidence": [
+        "command:assistant_bot_approval",
+        "command:assistant_bot_artifact",
+        "command:assistant_bot_bootstrap",
+        "command:assistant_bot_create_assistant",
+        "command:assistant_bot_create_group_topic",
+        "command:assistant_bot_demo_routine",
+        "command:assistant_bot_desktop_takeover",
+        "command:assistant_bot_edit_assistant",
+        "command:assistant_bot_get_topic_view",
+        "command:assistant_bot_handoff_task",
+        "command:assistant_bot_inbox",
+        "command:assistant_bot_manage_memory",
+        "command:assistant_bot_manage_trigger",
+        "command:assistant_bot_open_primary_chat",
+        "command:assistant_bot_send_message",
+        "command:assistant_bot_set_default_engine",
+        "command:assistant_bot_start_run",
+        "command:assistant_bot_submit_run_report"
       ]
     },
     {

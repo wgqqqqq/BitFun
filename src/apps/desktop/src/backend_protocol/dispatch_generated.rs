@@ -58,6 +58,24 @@ pub const NATIVE_COMMANDS: &[(&str, NativeCommandSupport)] = &[
     ("apply_patch", NativeCommandSupport::Native),
     ("archive_all_sessions", NativeCommandSupport::Native),
     ("archive_session", NativeCommandSupport::Native),
+    ("assistant_bot_approval", NativeCommandSupport::Native),
+    ("assistant_bot_artifact", NativeCommandSupport::Native),
+    ("assistant_bot_bootstrap", NativeCommandSupport::Native),
+    ("assistant_bot_create_assistant", NativeCommandSupport::Native),
+    ("assistant_bot_create_group_topic", NativeCommandSupport::Native),
+    ("assistant_bot_demo_routine", NativeCommandSupport::Native),
+    ("assistant_bot_desktop_takeover", NativeCommandSupport::Native),
+    ("assistant_bot_edit_assistant", NativeCommandSupport::Native),
+    ("assistant_bot_get_topic_view", NativeCommandSupport::Native),
+    ("assistant_bot_handoff_task", NativeCommandSupport::Native),
+    ("assistant_bot_inbox", NativeCommandSupport::Native),
+    ("assistant_bot_manage_memory", NativeCommandSupport::Native),
+    ("assistant_bot_manage_trigger", NativeCommandSupport::Native),
+    ("assistant_bot_open_primary_chat", NativeCommandSupport::Native),
+    ("assistant_bot_send_message", NativeCommandSupport::Native),
+    ("assistant_bot_set_default_engine", NativeCommandSupport::Native),
+    ("assistant_bot_start_run", NativeCommandSupport::Native),
+    ("assistant_bot_submit_run_report", NativeCommandSupport::Native),
     ("bot_channel_connect", NativeCommandSupport::Native),
     ("bot_channel_deliver", NativeCommandSupport::Native),
     ("bot_channel_export_handoff", NativeCommandSupport::Native),
@@ -803,6 +821,24 @@ pub(super) fn dispatch<'a>(
         "apply_patch" => command_apply_patch(host, args),
         "archive_all_sessions" => command_archive_all_sessions(host, args),
         "archive_session" => command_archive_session(host, args),
+        "assistant_bot_approval" => command_assistant_bot_approval(host, args),
+        "assistant_bot_artifact" => command_assistant_bot_artifact(host, args),
+        "assistant_bot_bootstrap" => command_assistant_bot_bootstrap(host, args),
+        "assistant_bot_create_assistant" => command_assistant_bot_create_assistant(host, args),
+        "assistant_bot_create_group_topic" => command_assistant_bot_create_group_topic(host, args),
+        "assistant_bot_demo_routine" => command_assistant_bot_demo_routine(host, args),
+        "assistant_bot_desktop_takeover" => command_assistant_bot_desktop_takeover(host, args),
+        "assistant_bot_edit_assistant" => command_assistant_bot_edit_assistant(host, args),
+        "assistant_bot_get_topic_view" => command_assistant_bot_get_topic_view(host, args),
+        "assistant_bot_handoff_task" => command_assistant_bot_handoff_task(host, args),
+        "assistant_bot_inbox" => command_assistant_bot_inbox(host, args),
+        "assistant_bot_manage_memory" => command_assistant_bot_manage_memory(host, args),
+        "assistant_bot_manage_trigger" => command_assistant_bot_manage_trigger(host, args),
+        "assistant_bot_open_primary_chat" => command_assistant_bot_open_primary_chat(host, args),
+        "assistant_bot_send_message" => command_assistant_bot_send_message(host, args),
+        "assistant_bot_set_default_engine" => command_assistant_bot_set_default_engine(host, args),
+        "assistant_bot_start_run" => command_assistant_bot_start_run(host, args),
+        "assistant_bot_submit_run_report" => command_assistant_bot_submit_run_report(host, args),
         "bot_channel_connect" => command_bot_channel_connect(host, args),
         "bot_channel_deliver" => command_bot_channel_deliver(host, args),
         "bot_channel_export_handoff" => command_bot_channel_export_handoff(host, args),
@@ -1828,6 +1864,204 @@ fn command_archive_session(host: &Arc<NativeHost>, args: Value) -> DispatchFutur
         let result = crate::archive_session(
             arg(&args, "request", "archive_session")?,
             host.command_state("archive_session")?,
+        ).await;
+        CommandResponse(result).finish()
+    })
+}
+
+#[inline(never)]
+fn command_assistant_bot_approval(host: &Arc<NativeHost>, args: Value) -> DispatchFuture<'_> {
+    Box::pin(async move {
+        let result = crate::assistant_bot_approval(
+            host.command_state("assistant_bot_approval")?,
+            arg(&args, "request", "assistant_bot_approval")?,
+        ).await;
+        CommandResponse(result).finish()
+    })
+}
+
+#[inline(never)]
+fn command_assistant_bot_artifact(host: &Arc<NativeHost>, args: Value) -> DispatchFuture<'_> {
+    Box::pin(async move {
+        let result = crate::assistant_bot_artifact(
+            host.command_state("assistant_bot_artifact")?,
+            arg(&args, "request", "assistant_bot_artifact")?,
+        ).await;
+        CommandResponse(result).finish()
+    })
+}
+
+#[inline(never)]
+fn command_assistant_bot_bootstrap(host: &Arc<NativeHost>, args: Value) -> DispatchFuture<'_> {
+    Box::pin(async move {
+        let result = crate::assistant_bot_bootstrap(
+            host.command_state("assistant_bot_bootstrap")?,
+            arg(&args, "request", "assistant_bot_bootstrap")?,
+        ).await;
+        CommandResponse(result).finish()
+    })
+}
+
+#[inline(never)]
+fn command_assistant_bot_create_assistant(host: &Arc<NativeHost>, args: Value) -> DispatchFuture<'_> {
+    Box::pin(async move {
+        let result = crate::assistant_bot_create_assistant(
+            host.command_state("assistant_bot_create_assistant")?,
+            arg(&args, "request", "assistant_bot_create_assistant")?,
+        ).await;
+        CommandResponse(result).finish()
+    })
+}
+
+#[inline(never)]
+fn command_assistant_bot_create_group_topic(host: &Arc<NativeHost>, args: Value) -> DispatchFuture<'_> {
+    Box::pin(async move {
+        let result = crate::assistant_bot_create_group_topic(
+            host.command_state("assistant_bot_create_group_topic")?,
+            arg(&args, "request", "assistant_bot_create_group_topic")?,
+        ).await;
+        CommandResponse(result).finish()
+    })
+}
+
+#[inline(never)]
+fn command_assistant_bot_demo_routine(host: &Arc<NativeHost>, args: Value) -> DispatchFuture<'_> {
+    Box::pin(async move {
+        let result = crate::assistant_bot_demo_routine(
+            host.command_state("assistant_bot_demo_routine")?,
+            arg(&args, "request", "assistant_bot_demo_routine")?,
+        ).await;
+        CommandResponse(result).finish()
+    })
+}
+
+#[inline(never)]
+fn command_assistant_bot_desktop_takeover(host: &Arc<NativeHost>, args: Value) -> DispatchFuture<'_> {
+    Box::pin(async move {
+        let result = crate::assistant_bot_desktop_takeover(
+            host.command_state("assistant_bot_desktop_takeover")?,
+            arg(&args, "request", "assistant_bot_desktop_takeover")?,
+        ).await;
+        CommandResponse(result).finish()
+    })
+}
+
+#[inline(never)]
+fn command_assistant_bot_edit_assistant(host: &Arc<NativeHost>, args: Value) -> DispatchFuture<'_> {
+    Box::pin(async move {
+        let result = crate::assistant_bot_edit_assistant(
+            host.command_state("assistant_bot_edit_assistant")?,
+            arg(&args, "request", "assistant_bot_edit_assistant")?,
+        ).await;
+        CommandResponse(result).finish()
+    })
+}
+
+#[inline(never)]
+fn command_assistant_bot_get_topic_view(host: &Arc<NativeHost>, args: Value) -> DispatchFuture<'_> {
+    Box::pin(async move {
+        let result = crate::assistant_bot_get_topic_view(
+            host.command_state("assistant_bot_get_topic_view")?,
+            arg(&args, "request", "assistant_bot_get_topic_view")?,
+        ).await;
+        CommandResponse(result).finish()
+    })
+}
+
+#[inline(never)]
+fn command_assistant_bot_handoff_task(host: &Arc<NativeHost>, args: Value) -> DispatchFuture<'_> {
+    Box::pin(async move {
+        let result = crate::assistant_bot_handoff_task(
+            host.command_state("assistant_bot_handoff_task")?,
+            arg(&args, "request", "assistant_bot_handoff_task")?,
+        ).await;
+        CommandResponse(result).finish()
+    })
+}
+
+#[inline(never)]
+fn command_assistant_bot_inbox(host: &Arc<NativeHost>, args: Value) -> DispatchFuture<'_> {
+    Box::pin(async move {
+        let result = crate::assistant_bot_inbox(
+            host.command_state("assistant_bot_inbox")?,
+            arg(&args, "request", "assistant_bot_inbox")?,
+        ).await;
+        CommandResponse(result).finish()
+    })
+}
+
+#[inline(never)]
+fn command_assistant_bot_manage_memory(host: &Arc<NativeHost>, args: Value) -> DispatchFuture<'_> {
+    Box::pin(async move {
+        let result = crate::assistant_bot_manage_memory(
+            host.command_state("assistant_bot_manage_memory")?,
+            arg(&args, "request", "assistant_bot_manage_memory")?,
+        ).await;
+        CommandResponse(result).finish()
+    })
+}
+
+#[inline(never)]
+fn command_assistant_bot_manage_trigger(host: &Arc<NativeHost>, args: Value) -> DispatchFuture<'_> {
+    Box::pin(async move {
+        let result = crate::assistant_bot_manage_trigger(
+            host.command_state("assistant_bot_manage_trigger")?,
+            arg(&args, "request", "assistant_bot_manage_trigger")?,
+        ).await;
+        CommandResponse(result).finish()
+    })
+}
+
+#[inline(never)]
+fn command_assistant_bot_open_primary_chat(host: &Arc<NativeHost>, args: Value) -> DispatchFuture<'_> {
+    Box::pin(async move {
+        let result = crate::assistant_bot_open_primary_chat(
+            host.command_state("assistant_bot_open_primary_chat")?,
+            arg(&args, "request", "assistant_bot_open_primary_chat")?,
+        ).await;
+        CommandResponse(result).finish()
+    })
+}
+
+#[inline(never)]
+fn command_assistant_bot_send_message(host: &Arc<NativeHost>, args: Value) -> DispatchFuture<'_> {
+    Box::pin(async move {
+        let result = crate::assistant_bot_send_message(
+            host.command_state("assistant_bot_send_message")?,
+            arg(&args, "request", "assistant_bot_send_message")?,
+        ).await;
+        CommandResponse(result).finish()
+    })
+}
+
+#[inline(never)]
+fn command_assistant_bot_set_default_engine(host: &Arc<NativeHost>, args: Value) -> DispatchFuture<'_> {
+    Box::pin(async move {
+        let result = crate::assistant_bot_set_default_engine(
+            host.command_state("assistant_bot_set_default_engine")?,
+            arg(&args, "request", "assistant_bot_set_default_engine")?,
+        ).await;
+        CommandResponse(result).finish()
+    })
+}
+
+#[inline(never)]
+fn command_assistant_bot_start_run(host: &Arc<NativeHost>, args: Value) -> DispatchFuture<'_> {
+    Box::pin(async move {
+        let result = crate::assistant_bot_start_run(
+            host.command_state("assistant_bot_start_run")?,
+            arg(&args, "request", "assistant_bot_start_run")?,
+        ).await;
+        CommandResponse(result).finish()
+    })
+}
+
+#[inline(never)]
+fn command_assistant_bot_submit_run_report(host: &Arc<NativeHost>, args: Value) -> DispatchFuture<'_> {
+    Box::pin(async move {
+        let result = crate::assistant_bot_submit_run_report(
+            host.command_state("assistant_bot_submit_run_report")?,
+            arg(&args, "request", "assistant_bot_submit_run_report")?,
         ).await;
         CommandResponse(result).finish()
     })

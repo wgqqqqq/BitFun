@@ -28,7 +28,7 @@ fn make_legacy_device_input(
                 is_primary_on_device: true,
                 existing_session_ids: vec![format!("sess_hist_1_{device_id}")],
                 existing_primary_session_id: Some(format!("sess_main_{device_id}")),
-                persona_name: Some("BitFun Assistant".to_string()),
+                persona_name: Some("OpenBitFun Assistant".to_string()),
                 avatar: None,
                 emoji: Some("🤖".to_string()),
             },

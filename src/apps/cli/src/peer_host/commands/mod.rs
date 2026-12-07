@@ -2,6 +2,7 @@
 
 mod acp;
 mod agents;
+mod assistant_bot;
 mod bots;
 mod btw;
 mod config;
@@ -44,6 +45,26 @@ pub(crate) fn dispatch<'a>(
     state: &'a PeerHostState,
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Value, String>> + Send + 'a>> {
     match command {
+        "assistant_bot_approval"
+        | "assistant_bot_artifact"
+        | "assistant_bot_bootstrap"
+        | "assistant_bot_create_assistant"
+        | "assistant_bot_create_group_topic"
+        | "assistant_bot_demo_routine"
+        | "assistant_bot_desktop_takeover"
+        | "assistant_bot_edit_assistant"
+        | "assistant_bot_get_topic_view"
+        | "assistant_bot_handoff_task"
+        | "assistant_bot_inbox"
+        | "assistant_bot_manage_memory"
+        | "assistant_bot_manage_trigger"
+        | "assistant_bot_open_primary_chat"
+        | "assistant_bot_send_message"
+        | "assistant_bot_set_default_engine"
+        | "assistant_bot_start_run"
+        | "assistant_bot_submit_run_report" => {
+            Box::pin(assistant_bot::dispatch(command, state, args))
+        }
         "probe_magpie_gateway" => Box::pin(models::probe_magpie_gateway(args)),
         "list_ai_models_by_config" => Box::pin(models::list_ai_models_by_config(args)),
         "list_visible_subagents" | "list_subagents" | "list_manageable_subagents" => Box::pin(tools::list_subagents(command, args)),
@@ -587,6 +608,24 @@ pub(crate) fn dispatch<'a>(
 /// cannot be advertised as runnable here without a handler (or vice versa).
 #[cfg(test)]
 pub(crate) const HANDLED_COMMANDS: &[&str] = &[
+    "assistant_bot_approval",
+    "assistant_bot_artifact",
+    "assistant_bot_bootstrap",
+    "assistant_bot_create_assistant",
+    "assistant_bot_create_group_topic",
+    "assistant_bot_demo_routine",
+    "assistant_bot_desktop_takeover",
+    "assistant_bot_edit_assistant",
+    "assistant_bot_get_topic_view",
+    "assistant_bot_handoff_task",
+    "assistant_bot_inbox",
+    "assistant_bot_manage_memory",
+    "assistant_bot_manage_trigger",
+    "assistant_bot_open_primary_chat",
+    "assistant_bot_send_message",
+    "assistant_bot_set_default_engine",
+    "assistant_bot_start_run",
+    "assistant_bot_submit_run_report",
     "ui_bundle_manifest",
     "btw_ask_stream",
     "btw_cancel",

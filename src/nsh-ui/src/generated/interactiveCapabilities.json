@@ -1,5 +1,5 @@
 {
-  "digest": "5edecd2244baea7a18851af30b5a7c0d232a25a2598662c0072d2fce670cb30d",
+  "digest": "653567ba8c848f928573818176d66eacb2eeff6ec95752d060264db3e6ddbece",
   "capabilities": [
     {
       "id": "feature.home-search",
@@ -138,6 +138,8 @@
         "Type @ to attach files, folders, past sessions, Skills, MCP servers, or images; type / for /goal, /btw, /compact, and /init",
         "Steer or queue follow-ups mid-run, or highlight any reply text to batch-submit numbered annotations or ask a side question",
         "Generate images natively and create or revise Word (.docx), Excel (.xlsx), and PowerPoint (.pptx) files without Office installed",
+        "个人助理主聊、群聊交接、主动跟进、示范学习与跨端审批",
+        "Personal assistant primary chat, group handoff, proactive follow-up, demo learning, and cross-device approvals",
         "打开会话场景并快速新建一个 AI 会话",
         "Open the Session view and start a new AI conversation",
         "筛选、重命名、复制、从任意轮次分叉（Fork）、归档恢复与导出会话记录",
@@ -266,6 +268,11 @@
         "sceneId": "session"
       },
       "items": [
+        {
+          "id": "assistant-bot-collaboration",
+          "titleZh": "个人助理主聊、群聊交接、主动跟进、示范学习与跨端审批",
+          "titleEn": "Personal assistant primary chat, group handoff, proactive follow-up, demo learning, and cross-device approvals"
+        },
         {
           "id": "create-session",
           "titleZh": "打开会话场景并快速新建一个 AI 会话",

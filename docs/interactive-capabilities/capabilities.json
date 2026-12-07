@@ -4,7 +4,7 @@
   "title": "OpenBitFun Playbook",
   "origin": "https://playbook.openbitfun.com",
   "source": "src/shared/interactive-capabilities/catalog.json",
-  "digest": "5edecd2244baea7a18851af30b5a7c0d232a25a2598662c0072d2fce670cb30d",
+  "digest": "653567ba8c848f928573818176d66eacb2eeff6ec95752d060264db3e6ddbece",
   "ownerDigest": "5a19cc69ac9488e1a66367d8ab75ac52b97f49bbaeca43d2aae64a32e13993e9",
   "searchAcceptance": [
     {
@@ -178,11 +178,11 @@
     "features": 24,
     "settings": 24,
     "userFacing": 48,
-    "documentedItems": 354,
+    "documentedItems": 355,
     "controlCoverage": {
       "direct": 136,
       "delegated": 68,
-      "interactive": 150,
+      "interactive": 151,
       "unsupported": 0
     }
   },
@@ -496,6 +496,7 @@
       "id": "feature.ai-assistant:query",
       "capabilityId": "feature.ai-assistant",
       "itemIds": [
+        "assistant-bot-collaboration",
         "create-session",
         "session-lifecycle",
         "model-mode-permissions",
@@ -603,6 +604,52 @@
       "presentationTarget": {
         "kind": "action",
         "actionId": "session.new"
+      }
+    },
+    {
+      "id": "feature.ai-assistant:open:assistant-bot-collaboration",
+      "capabilityId": "feature.ai-assistant",
+      "itemIds": [
+        "assistant-bot-collaboration"
+      ],
+      "kind": "open",
+      "risk": "ui",
+      "executionHost": "presentationSurface",
+      "availability": {
+        "desktop": {
+          "available": true
+        },
+        "cli": {
+          "available": false,
+          "reason": "This delivery profile has no live presentation surface"
+        },
+        "peer": {
+          "available": true,
+          "requiredCapabilities": [
+            "product_control_v1",
+            "product_control_presentation_v1"
+          ]
+        },
+        "remoteControl": {
+          "available": true
+        },
+        "detachedDispatch": {
+          "available": false,
+          "reason": "This delivery profile has no live presentation surface"
+        }
+      },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "openReason": "unstructuredInteraction",
+      "presentationTarget": {
+        "kind": "scene",
+        "sceneId": "session"
       }
     },
     {
@@ -26612,6 +26659,19 @@
       ],
       "items": [
         {
+          "id": "assistant-bot-collaboration",
+          "titleZh": "个人助理主聊、群聊交接、主动跟进、示范学习与跨端审批",
+          "titleEn": "Personal assistant primary chat, group handoff, proactive follow-up, demo learning, and cross-device approvals",
+          "descriptionZh": "围绕长期助理联系人开展稳定主聊与群聊协作，支持并行委托、任务补充、专业助理交接、ACP 引擎切换、事件触发与回访、示范录制生成可版本化流程、作用域记忆隔离与物理桌面接管。",
+          "descriptionEn": "Work with long-lived assistant contacts across unified primary and group chats, supporting concurrent delegations, mid-run task supplements, specialist handoffs, per-run ACP engine selection, event/check-back triggers, demonstration-to-routine publishing, scoped memory isolation, and immediate human desktop takeover.",
+          "control": {
+            "kind": "open",
+            "reasonCode": "unstructuredInteraction",
+            "reasonZh": "个人助理主聊、群聊交接与任务审批需要查看实时消息流、任务卡和产物详情；智能体可打开助理工作台供你继续操作。",
+            "reasonEn": "Assistant primary chat, group handoffs, and approvals depend on live message streams, task cards, and artifacts; open the Assistant workbench to continue interactively."
+          }
+        },
+        {
           "id": "create-session",
           "titleZh": "打开会话场景并快速新建一个 AI 会话",
           "titleEn": "Open the Session view and start a new AI conversation",
@@ -27089,6 +27149,8 @@
         "Type @ to attach files, folders, past sessions, Skills, MCP servers, or images; type / for /goal, /btw, /compact, and /init",
         "Steer or queue follow-ups mid-run, or highlight any reply text to batch-submit numbered annotations or ask a side question",
         "Generate images natively and create or revise Word (.docx), Excel (.xlsx), and PowerPoint (.pptx) files without Office installed",
+        "个人助理主聊、群聊交接、主动跟进、示范学习与跨端审批",
+        "Personal assistant primary chat, group handoff, proactive follow-up, demo learning, and cross-device approvals",
         "打开会话场景并快速新建一个 AI 会话",
         "Open the Session view and start a new AI conversation",
         "筛选、重命名、复制、从任意轮次分叉（Fork）、归档恢复与导出会话记录",

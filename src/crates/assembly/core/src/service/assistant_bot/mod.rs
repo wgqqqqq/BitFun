@@ -10,7 +10,7 @@ use std::sync::{Arc, OnceLock};
 use anyhow::Result;
 use openbitfun_events::EventEmitter;
 use openbitfun_product_domains::assistant_bot::*;
-use openbitfun_services_integrations::assistant_bot::{
+pub use openbitfun_services_integrations::assistant_bot::{
     AssistantBotStore, AssistantInboxProjection, MigrationRunMode, RunReportResult,
     SendMessageOutcome, SendTopicMessageInput, StartRunOutcome, TriggerIngestResult,
 };

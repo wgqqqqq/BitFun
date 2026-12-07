@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "digest": "fnv1a64:650ab06b677fdc89",
+  "digest": "fnv1a64:8bd7ff28fc3b5d9d",
   "capabilities": {
     "ids": [
       "model_routing_v1",
@@ -517,6 +517,204 @@
       "id": "archive_session",
       "surface": "tauri_command",
       "remoteWorkspace": "LegacyUnaudited",
+      "peer": {
+        "kind": "proxied"
+      },
+      "cliPeer": {
+        "kind": "handled"
+      }
+    },
+    {
+      "id": "assistant_bot_approval",
+      "surface": "tauri_command",
+      "remoteWorkspace": "WorkspaceAgnostic",
+      "peer": {
+        "kind": "proxied"
+      },
+      "cliPeer": {
+        "kind": "handled"
+      }
+    },
+    {
+      "id": "assistant_bot_artifact",
+      "surface": "tauri_command",
+      "remoteWorkspace": "WorkspaceAgnostic",
+      "peer": {
+        "kind": "proxied"
+      },
+      "cliPeer": {
+        "kind": "handled"
+      }
+    },
+    {
+      "id": "assistant_bot_bootstrap",
+      "surface": "tauri_command",
+      "remoteWorkspace": "WorkspaceAgnostic",
+      "peer": {
+        "kind": "proxied"
+      },
+      "cliPeer": {
+        "kind": "handled"
+      }
+    },
+    {
+      "id": "assistant_bot_create_assistant",
+      "surface": "tauri_command",
+      "remoteWorkspace": "WorkspaceAgnostic",
+      "peer": {
+        "kind": "proxied"
+      },
+      "cliPeer": {
+        "kind": "handled"
+      }
+    },
+    {
+      "id": "assistant_bot_create_group_topic",
+      "surface": "tauri_command",
+      "remoteWorkspace": "WorkspaceAgnostic",
+      "peer": {
+        "kind": "proxied"
+      },
+      "cliPeer": {
+        "kind": "handled"
+      }
+    },
+    {
+      "id": "assistant_bot_demo_routine",
+      "surface": "tauri_command",
+      "remoteWorkspace": "WorkspaceAgnostic",
+      "peer": {
+        "kind": "proxied"
+      },
+      "cliPeer": {
+        "kind": "handled"
+      }
+    },
+    {
+      "id": "assistant_bot_desktop_takeover",
+      "surface": "tauri_command",
+      "remoteWorkspace": "WorkspaceAgnostic",
+      "peer": {
+        "kind": "proxied"
+      },
+      "cliPeer": {
+        "kind": "handled"
+      }
+    },
+    {
+      "id": "assistant_bot_edit_assistant",
+      "surface": "tauri_command",
+      "remoteWorkspace": "WorkspaceAgnostic",
+      "peer": {
+        "kind": "proxied"
+      },
+      "cliPeer": {
+        "kind": "handled"
+      }
+    },
+    {
+      "id": "assistant_bot_get_topic_view",
+      "surface": "tauri_command",
+      "remoteWorkspace": "WorkspaceAgnostic",
+      "peer": {
+        "kind": "proxied"
+      },
+      "cliPeer": {
+        "kind": "handled"
+      }
+    },
+    {
+      "id": "assistant_bot_handoff_task",
+      "surface": "tauri_command",
+      "remoteWorkspace": "WorkspaceAgnostic",
+      "peer": {
+        "kind": "proxied"
+      },
+      "cliPeer": {
+        "kind": "handled"
+      }
+    },
+    {
+      "id": "assistant_bot_inbox",
+      "surface": "tauri_command",
+      "remoteWorkspace": "WorkspaceAgnostic",
+      "peer": {
+        "kind": "proxied"
+      },
+      "cliPeer": {
+        "kind": "handled"
+      }
+    },
+    {
+      "id": "assistant_bot_manage_memory",
+      "surface": "tauri_command",
+      "remoteWorkspace": "WorkspaceAgnostic",
+      "peer": {
+        "kind": "proxied"
+      },
+      "cliPeer": {
+        "kind": "handled"
+      }
+    },
+    {
+      "id": "assistant_bot_manage_trigger",
+      "surface": "tauri_command",
+      "remoteWorkspace": "WorkspaceAgnostic",
+      "peer": {
+        "kind": "proxied"
+      },
+      "cliPeer": {
+        "kind": "handled"
+      }
+    },
+    {
+      "id": "assistant_bot_open_primary_chat",
+      "surface": "tauri_command",
+      "remoteWorkspace": "WorkspaceAgnostic",
+      "peer": {
+        "kind": "proxied"
+      },
+      "cliPeer": {
+        "kind": "handled"
+      }
+    },
+    {
+      "id": "assistant_bot_send_message",
+      "surface": "tauri_command",
+      "remoteWorkspace": "WorkspaceAgnostic",
+      "peer": {
+        "kind": "proxied"
+      },
+      "cliPeer": {
+        "kind": "handled"
+      }
+    },
+    {
+      "id": "assistant_bot_set_default_engine",
+      "surface": "tauri_command",
+      "remoteWorkspace": "WorkspaceAgnostic",
+      "peer": {
+        "kind": "proxied"
+      },
+      "cliPeer": {
+        "kind": "handled"
+      }
+    },
+    {
+      "id": "assistant_bot_start_run",
+      "surface": "tauri_command",
+      "remoteWorkspace": "WorkspaceAgnostic",
+      "peer": {
+        "kind": "proxied"
+      },
+      "cliPeer": {
+        "kind": "handled"
+      }
+    },
+    {
+      "id": "assistant_bot_submit_run_report",
+      "surface": "tauri_command",
+      "remoteWorkspace": "WorkspaceAgnostic",
       "peer": {
         "kind": "proxied"
       },
@@ -9409,6 +9607,116 @@
         "kind": "by_owner",
         "entity": "session",
         "path": "request.session_id"
+      }
+    },
+    {
+      "id": "assistant_bot_approval",
+      "route": {
+        "kind": "by_target"
+      }
+    },
+    {
+      "id": "assistant_bot_artifact",
+      "route": {
+        "kind": "by_target"
+      }
+    },
+    {
+      "id": "assistant_bot_bootstrap",
+      "route": {
+        "kind": "by_target"
+      }
+    },
+    {
+      "id": "assistant_bot_create_assistant",
+      "route": {
+        "kind": "by_target"
+      }
+    },
+    {
+      "id": "assistant_bot_create_group_topic",
+      "route": {
+        "kind": "by_target"
+      }
+    },
+    {
+      "id": "assistant_bot_demo_routine",
+      "route": {
+        "kind": "by_target"
+      }
+    },
+    {
+      "id": "assistant_bot_desktop_takeover",
+      "route": {
+        "kind": "by_target"
+      }
+    },
+    {
+      "id": "assistant_bot_edit_assistant",
+      "route": {
+        "kind": "by_target"
+      }
+    },
+    {
+      "id": "assistant_bot_get_topic_view",
+      "route": {
+        "kind": "by_target"
+      }
+    },
+    {
+      "id": "assistant_bot_handoff_task",
+      "route": {
+        "kind": "by_target"
+      }
+    },
+    {
+      "id": "assistant_bot_inbox",
+      "route": {
+        "kind": "by_target"
+      }
+    },
+    {
+      "id": "assistant_bot_manage_memory",
+      "route": {
+        "kind": "by_target"
+      }
+    },
+    {
+      "id": "assistant_bot_manage_trigger",
+      "route": {
+        "kind": "by_target"
+      }
+    },
+    {
+      "id": "assistant_bot_open_primary_chat",
+      "route": {
+        "kind": "by_target",
+        "reason": "assistant-bot orchestration targets the chosen topic host or execution host device; backing session or workspace refs inside the payload are host-local bindings, not fleet owner keys"
+      }
+    },
+    {
+      "id": "assistant_bot_send_message",
+      "route": {
+        "kind": "by_target"
+      }
+    },
+    {
+      "id": "assistant_bot_set_default_engine",
+      "route": {
+        "kind": "by_target"
+      }
+    },
+    {
+      "id": "assistant_bot_start_run",
+      "route": {
+        "kind": "by_target",
+        "reason": "assistant-bot orchestration targets the chosen topic host or execution host device; backing session or workspace refs inside the payload are host-local bindings, not fleet owner keys"
+      }
+    },
+    {
+      "id": "assistant_bot_submit_run_report",
+      "route": {
+        "kind": "by_target"
       }
     },
     {
