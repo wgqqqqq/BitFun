@@ -118,6 +118,7 @@ export {
  */
 export type SceneId =
   | "openbitfun"
+  | "assistant-bot"
   | "all-sessions"
   | "device"
   | "library"

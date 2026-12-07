@@ -209,6 +209,25 @@ function assistantBotHost() {
       tasks.push(task);
       return ok({ message: msg, deduplicated: false, routeDecision: "Assigned", task, revision: 5 });
     }
+    if (action === "assistant_bot_start_run") {
+      return ok({
+        outcome: "started",
+        run: {
+          runId: "run_live_1",
+          taskId: String(req.taskId ?? "task_1"),
+          ownershipGeneration: 1,
+          assistantId: "asst_muse",
+          engine: defaultEngine,
+          targetDeviceId: String(req.targetDeviceId ?? "mac_desktop"),
+          status: "running",
+        },
+        liveDispatch: {
+          kind: "submitted_claw_turn",
+          sessionId: "sess_live_1",
+          turnId: "ab_turn_live_1",
+        },
+      });
+    }
     if (action === "assistant_bot_handoff_task") {
       const idx = tasks.findIndex(t => t.id === req.taskId);
       const updated = {
@@ -432,4 +451,39 @@ test("assistant bot workbench handles primary & group chat, artifacts, handoff, 
       c => c.action === "assistant_bot_desktop_takeover" && c.request.action === "trigger_takeover",
     ),
   ).toBe(true);
+});
+
+test("sidebar opens bot primary chat directly without legacy new-session creation and dispatches live runs", async () => {
+  const host = assistantBotHost();
+  const app = await open("../App.tsx", { ...DESKTOP, host: { handlers: host.backend.handlers } });
+
+  // Sidebar shows bot contacts and inbox right at top level.
+  await app.waitFor("sidebar-bot-contact-asst_muse");
+  await app.waitFor("sidebar-bot-inbox");
+  expect(app.shows("sidebar-new-session-asst-1")).toBe(false);
+
+  // Clicking the contact opens the full-screen primary chat scene directly.
+  await app.press("sidebar-bot-contact-asst_muse");
+  await app.waitFor("assistant-bot-scene");
+  await app.waitFor("Muse Primary Chat");
+
+  // Sending a message in the full-screen primary chat auto-dispatches a live run.
+  await app.type("bot-scene-composer-input", "Summarize today's GPU benchmark");
+  await app.press("bot-scene-send");
+  await app.waitFor("bot-scene-live-stream");
+  expect(
+    host.calls.some(
+      c =>
+        c.action === "assistant_bot_start_run" &&
+        c.request.executeNow === true &&
+        c.request.targetDeviceId === "mac_desktop",
+    ),
+  ).toBe(true);
+
+  // Creating a group chat directly from the sidebar opens the group topic in AssistantBotScene.
+  await app.press("sidebar-bot-new-group");
+  await app.type("sidebar-bot-group-input", "5090 Squad");
+  await app.press("sidebar-bot-group-confirm");
+  await app.waitFor("sidebar-bot-group-topic_group_squad");
+  await app.waitFor("5090 Squad");
 });

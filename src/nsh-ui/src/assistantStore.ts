@@ -6,6 +6,11 @@
 // remote and peer Linux/macOS targets never receive backslashes.
 
 import { computed, signal } from "nsh";
+import {
+  botAssistants,
+  botSupported,
+  openAssistantBotChat,
+} from "./assistantBotStore";
 import { fleetActive, invokeCommand, invokeRawCommand, type InvokeCommandOptions } from "./bridge";
 import { refreshFleetNavigator } from "./fleetStore";
 import { contentHash } from "./fileStore";
@@ -514,6 +519,16 @@ export async function resetSelectedPersonaFiles(): Promise<void> {
 }
 
 export function chatWithAssistant(assistant: AssistantWorkspaceView): void {
+  if (botSupported() && botAssistants().length > 0) {
+    const matched = botAssistants().find(
+      a =>
+        a.authorizedWorkspaces?.some(w => w.workspaceId === assistant.id && w.isAssistantHome) ||
+        a.id === assistant.id ||
+        a.name === assistant.name,
+    );
+    void openAssistantBotChat(matched?.id);
+    return;
+  }
   ensureAssistantInWorkspaces(assistant);
   selectWorkspace(assistant.id);
   navigateScene("sessions");

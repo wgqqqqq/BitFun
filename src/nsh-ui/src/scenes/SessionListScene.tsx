@@ -7,6 +7,7 @@ import { Scroll, Text, View, type JSX, type ViewRef } from "nsh";
 import { openGlobalSearchFromRef } from "../globalSearchStore";
 import { tr } from "../i18n";
 import { layout, palette, radii, space, textStyle } from "../theme";
+import { AssistantBotSidebarSection } from "../ui/AssistantBotSidebarSection";
 import { DeviceSidebarTree } from "../ui/deviceSidebar";
 import { SpaceShortcuts } from "../ui/SpaceShortcuts";
 import { Icon } from "../ui/icons";
@@ -63,6 +64,7 @@ export function SessionListScene(): JSX.Element {
     >
       <SearchEntry />
       <SpaceShortcuts />
+      <AssistantBotSidebarSection />
       <DeviceSidebarTree />
     </Scroll>
   );

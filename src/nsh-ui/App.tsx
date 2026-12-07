@@ -353,6 +353,7 @@ import { ensureSettingsModule, openSettingsPage as openSettingsPageLazy, popSett
 const { Component: LazyOpenBitFunScene, ready: openBitFunSceneReady } = createLazyScene(() =>
   import("./src/scenes/OpenBitFunScene").then(m => m.OpenBitFunScene));
 const LazyLibraryScene = createLazyScene(() => import("./src/scenes/LibraryScene").then(m => m.LibraryScene)).Component;
+const LazyAssistantBotScene = createLazyScene(() => import("./src/scenes/AssistantBotScene").then(m => m.AssistantBotScene)).Component;
 const LazyOverviewScene = createLazyScene(() => import("./src/scenes/OverviewScene").then(m => m.OverviewScene)).Component;
 const LazyRoutinesScene = createLazyScene<{ taskBoard?: boolean }>(() => import("./src/scenes/RoutinesScene").then(m => m.RoutinesScene)).Component;
 const { Component: LazyFilesScene, ready: filesSceneReady } = createLazyScene<{ compact?: boolean }>(() =>
@@ -385,6 +386,7 @@ const anySshModalOpen = computed(() =>
 // wave23-E: Super Agent gated off; the sidebar is the account's device → workspace → session tree.
 import { superAgentUi } from "./src/productGates";
 import { DeviceSidebarTree } from "./src/ui/deviceSidebar";
+import { AssistantBotSidebarSection } from "./src/ui/AssistantBotSidebarSection";
 import { SidebarRow } from "./src/ui/SidebarRow";
 import { SpaceShortcuts, spaceShortcutActive } from "./src/ui/SpaceShortcuts";
 import { newSessionHere } from "./src/deviceTree";
@@ -726,6 +728,8 @@ function sceneGroupKey(): string {
     case "home":
     case "openbitfun":
       return superAgentUi() ? "openbitfun" : "sessions";
+    case "assistant-bot":
+      return "assistant-bot";
     case "all-sessions":
     case "devices":
     case "device":
@@ -761,6 +765,8 @@ function sceneElementForGroup(group: string) {
   switch (group) {
     case "openbitfun":
       return <LazyOpenBitFunScene />;
+    case "assistant-bot":
+      return <LazyAssistantBotScene />;
     case "all-sessions":
       return <SessionListScene />;
     case "library":
@@ -1223,6 +1229,7 @@ function DeviceNavPanel(props: { onNavigate?: () => void }) {
         contentStyle={{ paddingLeft: navPanelLeftPadding(), paddingRight: space.sm, paddingBottom: space.md }}
       >
         <SpaceShortcuts onNavigate={props.onNavigate} />
+        <AssistantBotSidebarSection onNavigate={props.onNavigate} />
         <DeviceSidebarTree onNavigate={props.onNavigate} />
       </ScrollArea>
     </SidebarPanel>
@@ -2963,6 +2970,8 @@ function phoneTitle(scene: SceneId): string {
   switch (scene) {
     case "openbitfun":
       return tr("nav.superAgent");
+    case "assistant-bot":
+      return tr("library.assistants");
     case "all-sessions":
       return tr("nav.sessions");
     case "library":

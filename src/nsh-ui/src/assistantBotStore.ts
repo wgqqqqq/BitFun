@@ -9,6 +9,7 @@
 import { computed, signal } from "nsh";
 import { invokeCommand, listenEvent, type InvokeCommandOptions } from "./bridge";
 import { isCommandUnavailable } from "./hostCommands";
+import { navigateScene } from "./state";
 
 export type AssistantEngineKind =
   | { kind: "built_in_claw" }
@@ -180,10 +181,16 @@ export interface PendingOutboundMessage {
 }
 
 export const botSupported = signal(true);
+export const botBootstrapped = signal(false);
 export const botLoading = signal(false);
 export const botError = signal("");
 export const botNotice = signal("");
 export const botRevision = signal(0);
+
+export const botStreamingTurnId = signal<string | null>(null);
+export const botStreamingSessionId = signal<string | null>(null);
+export const botLiveStreamText = signal("");
+export const botLiveStreaming = computed(() => botStreamingTurnId() !== null);
 
 export const botAssistants = signal<AssistantProfileView[]>([]);
 export const botTopics = signal<TopicRecordView[]>([]);
@@ -283,12 +290,32 @@ export const activeTopicCombinedMessages = computed<TopicMessageView[]>(() => {
 });
 
 let unlistenBotChanged: (() => void) | null = null;
+let unlistenTextChunk: (() => void) | null = null;
+let unlistenTurnCompleted: (() => void) | null = null;
+let unlistenTurnFailed: (() => void) | null = null;
+let unlistenTurnCancelled: (() => void) | null = null;
+let bootstrapPromise: Promise<boolean> | null = null;
 
 function errMsg(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** Bootstrap the Assistant Bot host state and subscribe to `assistant_bot://changed`. */
+function asPayloadRecord(payload: unknown): Record<string, unknown> {
+  return payload && typeof payload === "object" ? (payload as Record<string, unknown>) : {};
+}
+
+function matchesActiveStream(rec: Record<string, unknown>): boolean {
+  const turnId = typeof rec.turnId === "string" ? rec.turnId : typeof rec.turn_id === "string" ? rec.turn_id : "";
+  const sessionId =
+    typeof rec.sessionId === "string" ? rec.sessionId : typeof rec.session_id === "string" ? rec.session_id : "";
+  const activeTurn = botStreamingTurnId();
+  const activeSession = botStreamingSessionId();
+  if (activeTurn && turnId) return turnId === activeTurn;
+  if (activeSession && sessionId) return sessionId === activeSession;
+  return false;
+}
+
+/** Bootstrap the Assistant Bot host state and subscribe to live events. */
 export async function bootstrapAssistantBot(
   opts: { deviceId?: string; accountId?: string } = {},
   invokeOpts?: InvokeCommandOptions,
@@ -302,6 +329,7 @@ export async function bootstrapAssistantBot(
       invokeOpts,
     );
     botSupported.set(true);
+    botBootstrapped.set(true);
     botAssistants.set((res.assistants as AssistantProfileView[]) ?? []);
     botTopics.set((res.topics as TopicRecordView[]) ?? []);
     botTasks.set((res.tasks as TaskRecordView[]) ?? []);
@@ -319,6 +347,37 @@ export async function bootstrapAssistantBot(
         void refreshBotInbox(undefined, invokeOpts);
       });
     }
+    if (!unlistenTextChunk) {
+      unlistenTextChunk = await listenEvent("agentic://text-chunk", payload => {
+        const rec = asPayloadRecord(payload);
+        if (!matchesActiveStream(rec)) return;
+        const text = typeof rec.text === "string" ? rec.text : "";
+        if (text) {
+          botLiveStreamText.update(prev => prev + text);
+        }
+      });
+    }
+    const finishStream = (payload: unknown) => {
+      const rec = asPayloadRecord(payload);
+      if (!matchesActiveStream(rec)) return;
+      botStreamingTurnId.set(null);
+      botStreamingSessionId.set(null);
+      botLiveStreamText.set("");
+      const topic = activeBotTopic();
+      if (topic) {
+        void loadTopicView(topic.id, invokeOpts);
+      }
+      void refreshBotInbox(undefined, invokeOpts);
+    };
+    if (!unlistenTurnCompleted) {
+      unlistenTurnCompleted = await listenEvent("agentic://dialog-turn-completed", finishStream);
+    }
+    if (!unlistenTurnFailed) {
+      unlistenTurnFailed = await listenEvent("agentic://dialog-turn-failed", finishStream);
+    }
+    if (!unlistenTurnCancelled) {
+      unlistenTurnCancelled = await listenEvent("agentic://dialog-turn-cancelled", finishStream);
+    }
     return true;
   } catch (error) {
     if (isCommandUnavailable(error)) {
@@ -332,11 +391,86 @@ export async function bootstrapAssistantBot(
   }
 }
 
+/** Idempotent one-time bootstrap for sidebar and startup hydration. */
+export function ensureAssistantBotBootstrapped(): Promise<boolean> {
+  if (botBootstrapped() && botAssistants().length > 0) {
+    return Promise.resolve(true);
+  }
+  if (!bootstrapPromise) {
+    bootstrapPromise = bootstrapAssistantBot()
+      .then(async ok => {
+        if (ok) {
+          await refreshBotInbox();
+        }
+        return ok;
+      })
+      .finally(() => {
+        bootstrapPromise = null;
+      });
+  }
+  return bootstrapPromise;
+}
+
 export function disposeAssistantBotListener(): void {
   if (unlistenBotChanged) {
     unlistenBotChanged();
     unlistenBotChanged = null;
   }
+  if (unlistenTextChunk) {
+    unlistenTextChunk();
+    unlistenTextChunk = null;
+  }
+  if (unlistenTurnCompleted) {
+    unlistenTurnCompleted();
+    unlistenTurnCompleted = null;
+  }
+  if (unlistenTurnFailed) {
+    unlistenTurnFailed();
+    unlistenTurnFailed = null;
+  }
+  if (unlistenTurnCancelled) {
+    unlistenTurnCancelled();
+    unlistenTurnCancelled = null;
+  }
+}
+
+/** Navigate straight into an assistant's unique Primary Chat scene. */
+export async function openAssistantBotChat(
+  assistantId?: string,
+  invokeOpts?: InvokeCommandOptions,
+): Promise<TopicRecordView | null> {
+  const ok = botBootstrapped() ? true : await bootstrapAssistantBot({}, invokeOpts);
+  if (!ok) return null;
+  const topic = await openAssistantPrimaryChat(assistantId, invokeOpts);
+  botActiveTab.set("chat");
+  navigateScene("assistant-bot");
+  void refreshBotInbox(undefined, invokeOpts);
+  void refreshBotMemories(assistantId, topic?.id, invokeOpts);
+  return topic;
+}
+
+/** Navigate straight into a Group Chat or specific Topic in the Bot scene. */
+export async function openAssistantBotTopic(
+  topicId: string,
+  invokeOpts?: InvokeCommandOptions,
+): Promise<void> {
+  if (!botBootstrapped()) {
+    await bootstrapAssistantBot({}, invokeOpts);
+  }
+  await loadTopicView(topicId, invokeOpts);
+  botActiveTab.set("chat");
+  navigateScene("assistant-bot");
+  void refreshBotInbox(undefined, invokeOpts);
+}
+
+/** Navigate straight into the durable Bot Inbox tab. */
+export async function openAssistantBotInbox(invokeOpts?: InvokeCommandOptions): Promise<void> {
+  if (!botBootstrapped()) {
+    await bootstrapAssistantBot({}, invokeOpts);
+  }
+  await refreshBotInbox(undefined, invokeOpts);
+  botActiveTab.set("inbox");
+  navigateScene("assistant-bot");
 }
 
 /** Open or converge onto an assistant's unique primary chat topic. */
@@ -402,6 +536,7 @@ export async function sendBotTopicMessage(
       | { kind: "supplement_task"; taskId: string };
     targetDeviceId?: string;
     clientMessageId?: string;
+    autoExecute?: boolean;
   },
   invokeOpts?: InvokeCommandOptions,
 ): Promise<{ delivered: boolean; task?: TaskRecordView }> {
@@ -409,6 +544,12 @@ export async function sendBotTopicMessage(
     params.clientMessageId ?? `cmsg_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
   const intent = params.intent ?? { kind: "new_task" };
   const mentions = params.mentions ?? [];
+  const topic = activeBotTopic();
+  const resolvedDeviceId =
+    params.targetDeviceId ??
+    topic?.writerHostDeviceId ??
+    botAssistants()[0]?.writerHostDeviceId ??
+    "local";
 
   try {
     const res = await invokeCommand<Record<string, unknown>>(
@@ -420,7 +561,7 @@ export async function sendBotTopicMessage(
         body: params.body,
         mentions,
         intent,
-        targetDeviceId: params.targetDeviceId,
+        targetDeviceId: resolvedDeviceId,
       },
       invokeOpts,
     );
@@ -441,6 +582,17 @@ export async function sendBotTopicMessage(
       list.filter(item => item.clientMessageId !== clientMessageId),
     );
     botRevision.set(Number(res.revision ?? botRevision()));
+    if (params.autoExecute && task && intent.kind !== "supplement_task") {
+      void startBotRun(
+        task.id,
+        {
+          targetDeviceId: task.targetDeviceId ?? resolvedDeviceId,
+          executeNow: true,
+          requireExplicitReport: false,
+        },
+        invokeOpts,
+      );
+    }
     return { delivered: true, task };
   } catch (error) {
     // Stage locally as PendingDelivery when topic host cannot be reached.
@@ -643,17 +795,34 @@ export async function startBotRun(
   opts: { targetDeviceId?: string; executeNow?: boolean; requireExplicitReport?: boolean } = {},
   invokeOpts?: InvokeCommandOptions,
 ): Promise<Record<string, unknown> | null> {
+  const targetDeviceId =
+    opts.targetDeviceId ??
+    activeBotTopic()?.writerHostDeviceId ??
+    botAssistants()[0]?.writerHostDeviceId ??
+    "local";
   try {
     const res = await invokeCommand<Record<string, unknown>>(
       "assistant_bot_start_run",
       {
         taskId,
-        targetDeviceId: opts.targetDeviceId,
+        targetDeviceId,
         executeNow: opts.executeNow ?? true,
         requireExplicitReport: opts.requireExplicitReport ?? false,
       },
       invokeOpts,
     );
+    const dispatch = asPayloadRecord(res.liveDispatch);
+    if (dispatch.kind === "submitted_claw_turn" || dispatch.acpDispatched === true) {
+      const turnId = typeof dispatch.turnId === "string" ? dispatch.turnId : typeof dispatch.turn_id === "string" ? dispatch.turn_id : null;
+      const sessionId = typeof dispatch.sessionId === "string" ? dispatch.sessionId : typeof dispatch.session_id === "string" ? dispatch.session_id : null;
+      if (turnId || sessionId) {
+        botLiveStreamText.set("");
+        botStreamingTurnId.set(turnId);
+        botStreamingSessionId.set(sessionId);
+      }
+    } else if (dispatch.kind === "dispatch_error" && typeof dispatch.error === "string") {
+      botError.set(dispatch.error);
+    }
     const topic = activeBotTopic();
     if (topic) await loadTopicView(topic.id, invokeOpts);
     return res;

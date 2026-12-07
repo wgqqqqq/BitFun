@@ -16,6 +16,7 @@ import { UiTheme } from "../../../../design-system/packages/nsh-ui/src/appearanc
 import { NavigationHeading, NavigationItem, NavigationLabel } from "../../../../design-system/packages/nsh-ui/src/navigation";
 import { backendConnection, fleetActive, invokeRawCommand, listenEvent } from "../bridge";
 import { assistantAvatarWritten } from "../assistantStore";
+import { botAssistants, botSupported } from "../assistantBotStore";
 import { agentLabel, isAcpAgentType } from "../agentModeStore";
 import type { SessionPage, WorkspaceRecord } from "../api";
 import { EXTERNAL_SESSION_NAMES, externalSessionPreferencesChanged } from "../externalSessionHistory";
@@ -947,9 +948,15 @@ function WorkspaceList(props: { node: DeviceTreeNode; indent: number; single: bo
       ? catalog.avatars.get(workspaceId)
       : undefined;
   };
+  const visibleWorkspaces = () => {
+    const botContactsActive = botSupported() && botAssistants().length > 0;
+    return botContactsActive
+      ? props.node.workspaces.filter(workspace => workspace.kind !== "assistant")
+      : props.node.workspaces;
+  };
   return (
     <View style={{ gap: layout.navItemGap }}>
-      <Each of={props.node.workspaces} key={workspace => workspace.workspaceId}>
+      <Each of={visibleWorkspaces()} key={workspace => workspace.workspaceId}>
         {workspace => (
           <WorkspaceBranch
             node={props.node}
@@ -962,7 +969,7 @@ function WorkspaceList(props: { node: DeviceTreeNode; indent: number; single: bo
       </Each>
       <RecentlyClosed node={props.node} indent={props.indent} />
       {/* An expanded empty device that can create workspaces offers a direct New workspace row. */}
-      <If when={props.node.workspaces.length === 0 && (props.single || props.node.isClient || deviceCanCreateWorkspace(props.node).allowed)}>
+      <If when={visibleWorkspaces().length === 0 && (props.single || props.node.isClient || deviceCanCreateWorkspace(props.node).allowed)}>
         <QuietRow
           indent={props.indent}
           icon="folder-plus"
