@@ -670,12 +670,45 @@ pub async fn bootstrap_im_chat_after_pairing(state: &mut BotChatState) -> String
     state.current_assistant_id = Some(ws_info.id.clone());
     state.current_assistant = Some(ws_info.root_path.to_string_lossy().to_string());
     state.current_assistant_name = Some(remote_workspace_display_name(&ws_info).to_string());
+
+    // Unified host entry point: reuse the primary assistant's bound primary chat session
+    // when available so IM, desktop, and phone share the exact same primary conversation.
+    #[cfg(feature = "assistant-bot")]
+    let bound_primary_session = {
+        let mut resolved_session: Option<String> = None;
+        if let Some(bot_svc) = crate::service::assistant_bot::get_global_assistant_bot_service() {
+            let local_device_id = bot_svc.store().read(|db| db.local_device_id.clone());
+            if let Ok((_profile, topic)) =
+                bot_svc.resolve_and_open_primary_chat(&local_device_id, None, None)
+            {
+                resolved_session = topic.backing_session_id;
+            }
+        }
+        resolved_session
+    };
+    #[cfg(not(feature = "assistant-bot"))]
+    let bound_primary_session: Option<String> = None;
+
+    if let Some(session_id) = bound_primary_session {
+        state.current_session_id = Some(session_id);
+        return s.bootstrap_ready.to_string();
+    }
+
     state.current_session_id = None;
 
     let create_res = create_session(state, "Claw").await;
     if state.current_session_id.is_none() {
         let detail = create_res.reply.lines().next().unwrap_or("").to_string();
         return format!("{}{detail}", s.bootstrap_session_failed_prefix);
+    }
+
+    #[cfg(feature = "assistant-bot")]
+    if let (Some(session_id), Some(bot_svc)) = (
+        state.current_session_id.clone(),
+        crate::service::assistant_bot::get_global_assistant_bot_service(),
+    ) {
+        let local_device_id = bot_svc.store().read(|db| db.local_device_id.clone());
+        let _ = bot_svc.resolve_and_open_primary_chat(&local_device_id, None, Some(session_id));
     }
 
     s.bootstrap_ready.to_string()

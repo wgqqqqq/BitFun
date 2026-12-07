@@ -274,3 +274,53 @@ async fn an_unreachable_cloud_node_keeps_its_last_jobs_and_a_missing_one_has_non
     assert_eq!(view.badge, 1);
     assert!(attention_jobs_of_status(&json!("garbage")).is_empty());
 }
+
+#[tokio::test]
+async fn persistent_read_store_preserves_marked_read_items_across_restarts() {
+    let dir = std::env::temp_dir().join(format!(
+        "obp_fleet_attention_persist_{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    let read_path = dir.join("attention_read.json");
+
+    let status = json!({"workingNow": {"done": [card("j-done", "done", 20)]}});
+    let index = FleetIndex::new("mac".to_string(), None, None);
+    index.set_presence(&[
+        presence("mac", FleetHostKind::Desktop),
+        presence(CLOUD, FleetHostKind::Cloud),
+    ]);
+    index.apply_digest("mac", None, mac_digest(10, 1));
+    let cloud = Arc::new(CloudStatus {
+        status: Mutex::new(Ok(status)),
+        calls: Mutex::default(),
+    });
+
+    let first = FleetAttention::with_persistent_read_store(
+        Arc::clone(&index),
+        Arc::clone(&cloud) as Arc<dyn FleetPeerTransport>,
+        None,
+        read_path.clone(),
+    );
+    let view = first.view().await;
+    assert!(view
+        .groups
+        .iter()
+        .any(|g| g.id == "done" && !g.items.is_empty()));
+    let resp = first.mark_read(view.revision);
+    assert!(resp.marked >= 1);
+
+    // Reconstruct FleetAttention from the same persisted file (simulating host restart).
+    let restarted = FleetAttention::with_persistent_read_store(
+        Arc::clone(&index),
+        Arc::clone(&cloud) as Arc<dyn FleetPeerTransport>,
+        None,
+        read_path,
+    );
+    let view_after = restarted.view().await;
+    assert!(
+        !view_after.groups.iter().any(|g| g.id == "done"),
+        "marked read done items must stay read after restart"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

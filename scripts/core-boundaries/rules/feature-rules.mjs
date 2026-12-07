@@ -178,7 +178,7 @@ export const optionalDependencyFeatureOwnerRules = [
         ownerFeatures: ['ai-adapter-runtime', 'agent-runtime', 'tools-image-generation'],
       },
       { depName: 'openbitfun-agent-runtime', ownerFeatures: ['agent-runtime', 'ai-adapter-runtime'] },
-      { depName: 'openbitfun-agent-workflows', ownerFeatures: ['deep-research'] },
+      { depName: 'openbitfun-agent-workflows', ownerFeatures: ['assistant-bot', 'deep-research'] },
       { depName: 'openbitfun-office-documents', ownerFeatures: ['tools-office-documents'] },
       { depName: 'openbitfun-native-ui', ownerFeatures: ['tools-agent-control'] },
       { depName: 'openbitfun-agent-stream', ownerFeatures: ['agent-runtime'] },
@@ -197,6 +197,7 @@ export const optionalDependencyFeatureOwnerRules = [
         depName: 'openbitfun-product-domains',
         ownerFeatures: [
           'agent-runtime',
+          'assistant-bot',
           'function-agents',
           'plugin-source',
           'product-search',
@@ -208,6 +209,7 @@ export const optionalDependencyFeatureOwnerRules = [
       {
         depName: 'openbitfun-services-integrations',
         ownerFeatures: [
+          'assistant-bot',
           'browser-control',
           'deep-research',
           'external-sources',

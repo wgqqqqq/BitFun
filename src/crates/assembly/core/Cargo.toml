@@ -154,6 +154,7 @@ ts = [
 ]
 product-full = [
     "agent-runtime",
+    "assistant-bot",
     "decision-model-credentials",
     "product-search",
     "document-read",
@@ -341,6 +342,11 @@ web-tools = [
     "openbitfun-services-core/credential-vault",
     "openbitfun-services-integrations/web-tools",
     "tool-runtime/web-readable",
+]
+assistant-bot = [
+    "dep:openbitfun-agent-workflows",
+    "dep:openbitfun-product-domains",
+    "openbitfun-services-integrations/assistant-bot",
 ]
 deep-research = [
     "dep:openbitfun-agent-workflows",

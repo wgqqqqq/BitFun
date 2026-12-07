@@ -1577,6 +1577,8 @@ export function findProductEntrypointCoreFeatureViolations(
       'ssh-remote',
       // Outbound controller for `openbitfun dispatch outbound`.
       'dispatch-store',
+      // Unified Assistant Bot 2.0.X peer host orchestration.
+      'assistant-bot',
     ]],
     ['openbitfun-acp', [...new Set([...acpClientCoreFeatures, ...acpServerCoreFeatures])]],
     ['openbitfun-app-server', [
@@ -1647,6 +1649,7 @@ export function findProductEntrypointCoreFeatureViolations(
       'opencode-plugin-host',
       'remote-connect',
       'dispatch-store',
+      'assistant-bot',
     ]],
     ['openbitfun-acp', acpActiveCoreFeatures],
     ['openbitfun-sdk-host-app', coreCompatibilityActiveFeatures],

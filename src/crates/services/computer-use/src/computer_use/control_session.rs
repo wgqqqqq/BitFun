@@ -37,6 +37,8 @@ struct Resource {
     admission: Admission<Executor>,
     preview: Option<ControlPreview>,
     process: Option<super::process_identity::ProcessIdentity>,
+    human_takeover_active: bool,
+    human_takeover_reason: Option<String>,
 }
 static RESOURCE: OnceLock<Mutex<Resource>> = OnceLock::new();
 static NATIVE_CLEANUP: Mutex<()> = Mutex::new(());
@@ -59,6 +61,15 @@ fn matches_token(r: &Resource, token: ControlToken) -> bool {
     r.admission.matches_token(token)
 }
 fn check_context(r: &Resource) -> Result<(), String> {
+    if r.human_takeover_active {
+        return Err(format!(
+            "[HUMAN_TAKEOVER] Automated desktop input halted by human takeover{}",
+            r.human_takeover_reason
+                .as_deref()
+                .map(|reason| format!(": {reason}"))
+                .unwrap_or_default()
+        ));
+    }
     r.admission.check_observer(executor(), TOKEN.get())?;
     if let Some(process) = &r.process {
         process.validate()?;
@@ -254,6 +265,12 @@ async fn wait_for_snapshot_change(
 pub(crate) fn start(owner: &str, mode: ControlMode) -> Result<ControlSnapshot, String> {
     let generation = {
         let mut r = locked()?;
+        if r.human_takeover_active {
+            return Err(
+                "[HUMAN_TAKEOVER] Physical desktop control is currently held by the local user; release takeover before starting automation"
+                    .into(),
+            );
+        }
         let generation = r.admission.begin_start(owner, mode)?;
         r.preview = None;
         r.process = None;
@@ -263,6 +280,39 @@ pub(crate) fn start(owner: &str, mode: ControlMode) -> Result<ControlSnapshot, S
     stop_native(generation)?;
     let mut r = locked()?;
     r.admission.finish_start(generation)?;
+    Ok(projected(&r))
+}
+
+/// Immediately halt all automated desktop input because the local human user took over control.
+/// Revokes active control sessions and wakes any blocked waiters without waiting for polling.
+pub fn trigger_human_takeover(reason: &str) -> Result<ControlSnapshot, String> {
+    let (generation, snap) = {
+        let mut r = locked()?;
+        let reason_text = if reason.trim().is_empty() {
+            "Human operator took over desktop input".to_string()
+        } else {
+            reason.trim().to_string()
+        };
+        r.human_takeover_active = true;
+        r.human_takeover_reason = Some(reason_text.clone());
+        let generation = revoke(&mut r, &reason_text);
+        (generation, projected(&r))
+    };
+    let _ = stop_native(generation);
+    Ok(snap)
+}
+
+/// Returns whether physical desktop input is currently locked to the local human user.
+pub fn is_human_takeover_active() -> bool {
+    locked().map(|r| r.human_takeover_active).unwrap_or(false)
+}
+
+/// Explicitly release human takeover so automation may re-acquire desktop execution authority.
+pub fn clear_human_takeover() -> Result<ControlSnapshot, String> {
+    let mut r = locked()?;
+    r.human_takeover_active = false;
+    r.human_takeover_reason = None;
+    SCOPE_CHANGED.notify_waiters();
     Ok(projected(&r))
 }
 fn revoke(r: &mut Resource, reason: &str) -> u64 {
@@ -794,6 +844,23 @@ mod tests {
             revoke_native(&mut r, generation, Some(1), Some("window:new"), "closed").unwrap();
         assert!(!active(&r));
         finish_cleanup(&mut r, ticket);
+    }
+
+    #[test]
+    fn human_takeover_blocks_automated_context_until_explicitly_cleared() {
+        let mut r = Resource::default();
+        let generation = r
+            .admission
+            .begin_start("run_1", ControlMode::Foreground)
+            .unwrap();
+        r.admission.finish_start(generation).unwrap();
+        r.human_takeover_active = true;
+        r.human_takeover_reason = Some("user moved mouse".into());
+        assert!(check_context(&r).unwrap_err().contains("[HUMAN_TAKEOVER]"));
+        r.human_takeover_active = false;
+        r.human_takeover_reason = None;
+        let _ = revoke(&mut r, "cleanup");
+        assert!(!active(&r));
     }
 }
 

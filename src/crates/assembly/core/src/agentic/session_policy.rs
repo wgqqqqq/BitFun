@@ -375,11 +375,29 @@ pub fn check_assistant_workspace_mode(
     requested_mode_id: &str,
     is_assistant_workspace: bool,
 ) -> Result<(), String> {
+    check_assistant_run_engine_mode(requested_mode_id, is_assistant_workspace, false)
+}
+
+/// Enforces assistant workspace mode rules while allowing assistant-delegated ACP runs
+/// on authorized ACP-capable execution workspaces.
+///
+/// - Assistant home interactive workspaces remain `Claw`-only.
+/// - Delegated ACP runs (`acp:*`) on an authorized ACP-capable workspace are permitted
+///   and pinned per execution run; switching the assistant's default engine affects only
+///   subsequent runs, while already-started sessions stay locked to their run mode.
+pub fn check_assistant_run_engine_mode(
+    requested_mode_id: &str,
+    is_assistant_workspace: bool,
+    is_delegated_acp_workspace_run: bool,
+) -> Result<(), String> {
+    let canonical = canonical_mode_id(requested_mode_id);
+    if is_delegated_acp_workspace_run && canonical.starts_with("acp:") {
+        return Ok(());
+    }
     if is_assistant_workspace && !is_assistant_mode_id(requested_mode_id) {
         return Err(format!(
             "{SESSION_MODE_LOCKED_CODE}: assistant workspaces only support {}; cannot switch to {}",
-            ASSISTANT_MODE_ID,
-            canonical_mode_id(requested_mode_id)
+            ASSISTANT_MODE_ID, canonical
         ));
     }
     Ok(())
@@ -1024,5 +1042,20 @@ mod tests {
         );
         assert_eq!(acp_client_id_for_external_ecosystem("cursor"), None);
         assert_eq!(acp_client_id_for_external_ecosystem("zcode"), None);
+    }
+
+    #[test]
+    fn delegated_acp_runs_are_allowed_while_assistant_home_remains_claw_only() {
+        // Assistant home workspace still requires Claw.
+        assert!(check_assistant_run_engine_mode("acp:codex", true, false).is_err());
+        assert!(check_assistant_run_engine_mode("Claw", true, false).is_ok());
+        // Delegated ACP run on an authorized ACP-capable workspace is explicitly permitted.
+        assert!(check_assistant_run_engine_mode("acp:codex", true, true).is_ok());
+        // Already-started sessions remain locked to their mode.
+        let started_claw = SessionModeFacts {
+            mode_id: "Claw".to_string(),
+            started: true,
+        };
+        assert!(check_session_mode_rebind(&started_claw, "acp:codex").is_err());
     }
 }

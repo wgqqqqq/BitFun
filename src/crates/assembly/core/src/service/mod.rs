@@ -4,6 +4,8 @@
 //! isolated. High-coupling runtime services stay here until their port
 //! contracts and equivalence tests are explicit.
 
+#[cfg(feature = "assistant-bot")]
+pub mod assistant_bot; // Unified Assistant Bot 2.0.X host orchestration
 #[cfg(feature = "workspace-runtime")]
 pub(crate) mod bootstrap; // Workspace persona bootstrap helpers
 pub mod config; // Config management
@@ -72,6 +74,11 @@ pub mod worktree; // Managed Git worktree lifecycle and session bindings
 pub use terminal_core as terminal;
 
 // Re-export main components.
+#[cfg(feature = "assistant-bot")]
+pub use assistant_bot::{
+    get_global_assistant_bot_service, initialize_global_assistant_bot_service,
+    set_global_assistant_bot_service, AssistantBotService, ASSISTANT_BOT_CHANGED_EVENT,
+};
 #[cfg(feature = "workspace-runtime")]
 pub use bootstrap::reset_workspace_persona_files_to_default;
 pub use config::{ConfigManager, ConfigProvider, ConfigService};

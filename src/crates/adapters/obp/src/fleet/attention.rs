@@ -21,6 +21,7 @@
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, VecDeque};
 use std::hash::{Hash, Hasher};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -60,6 +61,7 @@ pub struct FleetAttention {
     index: Arc<FleetIndex>,
     peers: Arc<dyn FleetPeerTransport>,
     sink: Option<Arc<dyn FleetEventSink>>,
+    read_store_path: Option<PathBuf>,
     state: Mutex<State>,
 }
 
@@ -99,17 +101,64 @@ impl FleetAttention {
         peers: Arc<dyn FleetPeerTransport>,
         sink: Option<Arc<dyn FleetEventSink>>,
     ) -> Arc<Self> {
+        Self::with_read_store(index, peers, sink, None)
+    }
+
+    /// Construct a `FleetAttention` backed by a durable JSON read-state file so
+    /// cross-device read marks survive host restarts.
+    pub fn with_persistent_read_store(
+        index: Arc<FleetIndex>,
+        peers: Arc<dyn FleetPeerTransport>,
+        sink: Option<Arc<dyn FleetEventSink>>,
+        path: PathBuf,
+    ) -> Arc<Self> {
+        Self::with_read_store(index, peers, sink, Some(path))
+    }
+
+    fn with_read_store(
+        index: Arc<FleetIndex>,
+        peers: Arc<dyn FleetPeerTransport>,
+        sink: Option<Arc<dyn FleetEventSink>>,
+        read_store_path: Option<PathBuf>,
+    ) -> Arc<Self> {
+        let mut initial = State {
+            // From the clock, so a revision from an earlier process is
+            // never mistaken for one of this process.
+            revision: crate::now_ms(),
+            ..State::default()
+        };
+        if let Some(ref path) = read_store_path {
+            if let Ok(raw) = std::fs::read_to_string(path) {
+                if let Ok(saved) = serde_json::from_str::<HashMap<String, u64>>(&raw) {
+                    for (item, stamp) in saved {
+                        initial.read_order.push_back(item.clone());
+                        initial.read.insert(item, stamp);
+                    }
+                }
+            }
+        }
         Arc::new(Self {
             index,
             peers,
             sink,
-            state: Mutex::new(State {
-                // From the clock, so a revision from an earlier process is
-                // never mistaken for one of this process.
-                revision: crate::now_ms(),
-                ..State::default()
-            }),
+            read_store_path,
+            state: Mutex::new(initial),
         })
+    }
+
+    fn persist_read_marks(&self, read: &HashMap<String, u64>) {
+        let Some(ref path) = self.read_store_path else {
+            return;
+        };
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(bytes) = serde_json::to_vec(read) {
+            let tmp = path.with_extension("json.tmp");
+            if std::fs::write(&tmp, bytes).is_ok() {
+                let _ = std::fs::rename(&tmp, path);
+            }
+        }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
@@ -185,6 +234,9 @@ impl FleetAttention {
                 if let Some(oldest) = state.read_order.pop_front() {
                     state.read.remove(&oldest);
                 }
+            }
+            if marked > 0 {
+                self.persist_read_marks(&state.read);
             }
             marked
         };
