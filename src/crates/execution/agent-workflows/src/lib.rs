@@ -3,4 +3,5 @@
 //! This crate contains deterministic workflow behavior. It does not own host
 //! assembly, transport protocols, filesystem access, or concrete services.
 
+pub mod assistant_bot;
 pub mod deep_research;

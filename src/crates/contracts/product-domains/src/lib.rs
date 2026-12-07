@@ -5,6 +5,7 @@
 
 pub mod account;
 pub mod agent_catalog;
+pub mod assistant_bot;
 pub mod detached_dispatch_control;
 pub mod fleet;
 pub mod fleet_control;

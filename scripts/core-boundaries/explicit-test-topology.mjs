@@ -20,6 +20,11 @@ export const agentRuntimeIntegrationTestTargets = [
 
 export const agentWorkflowsIntegrationTestTargets = [
   {
+    name: 'assistant_bot_workflows',
+    path: 'tests/assistant_bot_workflows.rs',
+    forbidRequiredFeatures: true,
+  },
+  {
     name: 'deep_research_contracts',
     path: 'tests/deep_research_contracts.rs',
     forbidRequiredFeatures: true,
@@ -180,6 +185,7 @@ export const productDomainsIntegrationTestTargets = [
     name: 'product_domain_contracts',
     path: 'tests/product_domain_contracts.rs',
     leaves: [
+      'tests/product_domain_contracts/assistant_bot_contracts.rs',
       'tests/product_domain_contracts/tool_permission_contracts.rs',
     ],
     forbidRequiredFeatures: true,

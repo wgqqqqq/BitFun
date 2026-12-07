@@ -17,5 +17,9 @@ regex = { workspace = true }
 name = "deep_research_contracts"
 path = "tests/deep_research_contracts.rs"
 
+[[test]]
+name = "assistant_bot_workflows"
+path = "tests/assistant_bot_workflows.rs"
+
 [lints]
 workspace = true
