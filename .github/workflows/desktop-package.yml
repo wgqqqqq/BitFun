@@ -334,7 +334,9 @@ jobs:
 
       # Cargo registries are small, stable, and reused regardless of which
       # crates changed, so they get their own key that target-cache churn
-      # cannot evict.
+      # cannot evict. The unpacked `src` tree is included and the key omits the
+      # platform: Cargo records each dependency source file's mtime in the
+      # fingerprint, so a re-unpacked tree invalidates every third-party unit.
       - name: Restore Cargo registry cache
         id: cargo-registry
         uses: actions/cache/restore@v5
@@ -342,10 +344,11 @@ jobs:
           path: |
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
+            ~/.cargo/registry/src
             ~/.cargo/git/db
-          key: cargo-registry-v1-${{ runner.os }}-${{ matrix.platform.name }}-${{ hashFiles('Cargo.lock', 'src/apps/desktop-nsh/native/Cargo.lock') }}
+          key: cargo-registry-v2-${{ hashFiles('Cargo.lock', 'src/apps/desktop-nsh/native/Cargo.lock') }}
           restore-keys: |
-            cargo-registry-v1-${{ runner.os }}-${{ matrix.platform.name }}-
+            cargo-registry-v2-
 
       # Compiler output that Cargo can actually reuse across commits. Packaging
       # output (target/desktop-nsh) and the NSH runtime sources staged under
@@ -366,6 +369,16 @@ jobs:
           key: rust-target-v3-${{ matrix.platform.name }}-${{ hashFiles('Cargo.lock', 'src/apps/desktop-nsh/native/Cargo.lock') }}
           restore-keys: |
             rust-target-v3-${{ matrix.platform.name }}-
+
+      # The NSH UI bundle is rebuilt from the pinned NSH runtime sources staged
+      # under target/nsh-runtime on every run (~16 min on macOS). The sources are
+      # version-pinned by install-nsh, so the entry is keyed by platform only.
+      - name: Restore NSH runtime cache
+        id: nsh-runtime
+        uses: actions/cache/restore@v5
+        with:
+          path: target/nsh-runtime
+          key: nsh-runtime-v1-${{ runner.os }}-${{ matrix.platform.name }}
 
       # A fresh checkout rewrites every source mtime, so Cargo treats restored
       # artifacts as stale unless they are touched to the current time.
@@ -436,6 +449,7 @@ jobs:
           path: |
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
+            ~/.cargo/registry/src
             ~/.cargo/git/db
           key: ${{ steps.cargo-registry.outputs.cache-primary-key }}
 
@@ -451,6 +465,13 @@ jobs:
             target/desktop-nsh-runner/release/build
             target/desktop-nsh-runner/release/.fingerprint
           key: ${{ steps.rust-target.outputs.cache-primary-key }}
+
+      - name: Save NSH runtime cache
+        if: ${{ !cancelled() && steps.nsh-runtime.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v5
+        with:
+          path: target/nsh-runtime
+          key: ${{ steps.nsh-runtime.outputs.cache-primary-key }}
 
       # One entry per platform keeps the 10 GB repository budget predictable.
       - name: Prune superseded Rust compiler caches
