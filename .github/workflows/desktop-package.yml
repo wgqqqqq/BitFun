@@ -52,7 +52,7 @@ on:
         type: boolean
 
 permissions:
-  actions: read
+  actions: write
   contents: write
   packages: write
 
@@ -332,14 +332,53 @@ jobs:
         with:
           targets: ${{ matrix.platform.target }}
 
-      - name: Cache Rust build
-        uses: swatinem/rust-cache@v2
+      # Cargo registries are small, stable, and reused regardless of which
+      # crates changed, so they get their own key that target-cache churn
+      # cannot evict.
+      - name: Restore Cargo registry cache
+        id: cargo-registry
+        uses: actions/cache/restore@v5
         with:
-          workspaces: |
-            . -> target
-            src/apps/desktop-nsh/native -> ../../../../target/desktop-nsh-runner
-          shared-key: "package-native-v2-${{ matrix.platform.name }}"
-          cache-bin: false
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: cargo-registry-v1-${{ runner.os }}-${{ matrix.platform.name }}-${{ hashFiles('Cargo.lock', 'src/apps/desktop-nsh/native/Cargo.lock') }}
+          restore-keys: |
+            cargo-registry-v1-${{ runner.os }}-${{ matrix.platform.name }}-
+
+      # Compiler output that Cargo can actually reuse across commits. Packaging
+      # output (target/desktop-nsh) and the NSH runtime sources staged under
+      # target/nsh-runtime are excluded so each platform entry stays well inside
+      # the repository's shared cache budget. Saved keys carry the lockfile hash
+      # and older entries for the same platform are pruned after a save.
+      - name: Restore Rust compiler cache
+        id: rust-target
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            target/release/deps
+            target/release/build
+            target/release/.fingerprint
+            target/desktop-nsh-runner/release/deps
+            target/desktop-nsh-runner/release/build
+            target/desktop-nsh-runner/release/.fingerprint
+          key: rust-target-v3-${{ matrix.platform.name }}-${{ hashFiles('Cargo.lock', 'src/apps/desktop-nsh/native/Cargo.lock') }}
+          restore-keys: |
+            rust-target-v3-${{ matrix.platform.name }}-
+
+      # A fresh checkout rewrites every source mtime, so Cargo treats restored
+      # artifacts as stale unless they are touched to the current time.
+      - name: Refresh restored Rust cache timestamps
+        if: steps.rust-target.outputs.cache-matched-key != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          find target/release/deps target/release/build target/release/.fingerprint \
+            target/desktop-nsh-runner/release/deps target/desktop-nsh-runner/release/build \
+            target/desktop-nsh-runner/release/.fingerprint \
+            -exec touch {} + 2>/dev/null || true
+          echo "restored rust cache from ${{ steps.rust-target.outputs.cache-matched-key }}"
 
       - name: Install NSH CLI
         run: node scripts/ci/install-nsh.mjs
@@ -385,6 +424,59 @@ jobs:
 
       - name: Build desktop app
         run: ${{ matrix.platform.build_command }}${{ runner.os == 'Windows' && ' --no-installer' || '' }}
+
+      # Publish the cache from an explicit step so a failed commit is a visible
+      # failure. The former swatinem/rust-cache post step uploaded 1.1 GB and
+      # then ended without committing the entry, which silently kept every
+      # release on a full 1100-crate rebuild.
+      - name: Save Cargo registry cache
+        if: ${{ !cancelled() && steps.cargo-registry.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ${{ steps.cargo-registry.outputs.cache-primary-key }}
+
+      - name: Save Rust compiler cache
+        if: ${{ !cancelled() && steps.rust-target.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            target/release/deps
+            target/release/build
+            target/release/.fingerprint
+            target/desktop-nsh-runner/release/deps
+            target/desktop-nsh-runner/release/build
+            target/desktop-nsh-runner/release/.fingerprint
+          key: ${{ steps.rust-target.outputs.cache-primary-key }}
+
+      # One entry per platform keeps the 10 GB repository budget predictable.
+      - name: Prune superseded Rust compiler caches
+        if: ${{ !cancelled() && steps.rust-target.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          CACHE_PREFIX: rust-target-v3-${{ matrix.platform.name }}-
+          KEEP_KEY: ${{ steps.rust-target.outputs.cache-primary-key }}
+        run: |
+          set -euo pipefail
+          node --input-type=module -e '
+          const { GH_TOKEN, REPOSITORY, CACHE_PREFIX, KEEP_KEY } = process.env;
+          const headers = { authorization: `Bearer ${GH_TOKEN}`, accept: "application/vnd.github+json" };
+          const url = `https://api.github.com/repos/${REPOSITORY}/actions/caches?per_page=100&key=${encodeURIComponent(CACHE_PREFIX)}`;
+          const response = await fetch(url, { headers });
+          if (!response.ok) throw new Error(`cache list ${response.status}: ${await response.text()}`);
+          const body = await response.json();
+          const stale = (body.actions_caches ?? []).filter((entry) => entry.key.startsWith(CACHE_PREFIX) && entry.key !== KEEP_KEY);
+          for (const entry of stale) {
+            const removed = await fetch(`https://api.github.com/repos/${REPOSITORY}/actions/caches/${entry.id}`, { method: "DELETE", headers });
+            console.log(`pruned ${entry.key}: ${removed.status}`);
+          }
+          console.log(`kept ${KEEP_KEY}, pruned ${stale.length}`);
+          '
 
       - name: Connect Certum SimplySign
         if: runner.os == 'Windows' && steps.windows-signing.outputs.enabled == 'true'
