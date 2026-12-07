@@ -4,6 +4,9 @@ name: Cache Probe
 # GitHub Actions caches commit successfully in this repository and how large a
 # payload can be saved, before the Desktop Package workflow is changed.
 on:
+  push:
+    paths:
+      - .github/workflows/cache-probe.yml
   workflow_dispatch:
     inputs:
       size_mb:
