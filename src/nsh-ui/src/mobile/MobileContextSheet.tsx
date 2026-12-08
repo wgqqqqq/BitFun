@@ -62,7 +62,7 @@ function MobileWorkspaceRow(props: {
     <View>
       <InsetRow
         first={props.first}
-        icon={iconName()}
+        leading={<Icon name={iconName()} size={16} color={selected() ? palette().accent : palette().textMuted} />}
         label={props.workspace.name}
         detail={host() ? `${host()} · ${props.workspace.rootPath}` : props.workspace.rootPath}
         selected={selected()}
@@ -236,7 +236,7 @@ export function MobileContextSheet(): JSX.Element {
           variant="secondary"
           size="sm"
           accessibilityLabel="mobile-context-quick-new"
-          style={{ height: 34, borderRadius: radii.pill }}
+          style={{ height: layout.touchTarget, borderRadius: radii.pill }}
           onPress={startNewInActive}
         />
         <View
