@@ -188,6 +188,83 @@ test("a wrapped turn footer on a phone expands vertically without overlapping th
   expect(footerBox.y + footerBox.height).toBeLessThanOrEqual(nextUserBox.y);
 });
 
+test("a long prompt suggestion on a phone stays single-line inside the unified composer and expands cleanly on accept", async () => {
+  const longSuggestion =
+    "Post a summary comment with the public PR link and three-platform green checks so both repos stay in sync";
+  const backend = createBackend();
+  const baseInvoke = backend.handlers["openbitfun.invoke"]!;
+  backend.handlers["openbitfun.invoke"] = (data: unknown) => {
+    const res = baseInvoke(data) as { ok?: boolean; value?: Record<string, unknown> };
+    const args = (data ?? {}) as { action?: string };
+    if (args.action === "get_session_transcript_view" && res?.ok && res.value) {
+      return {
+        ...res,
+        value: {
+          ...res.value,
+          promptSuggestion: {
+            sourceTurnId: "turn-2",
+            suggestion: longSuggestion,
+          },
+        },
+      };
+    }
+    return res;
+  };
+  const entry = fleetObpHost(backend, {
+    fleet: ENTRY,
+    navigator: {
+      revision: 2,
+      full: true,
+      removedDeviceIds: [],
+      totals: { running: 0, waiting: 2, unread: 0 },
+      devices: [
+        fleetDeviceRow("dev-a", "MacBook", [
+          {
+            workspaceId: "workspace-1",
+            name: "openbitfun",
+            rootPath: "/repo",
+            isHostCurrent: true,
+            sessions: [fleetSessionRow("dev-a", "workspace-1", "session-1", "NSH skeleton")],
+          },
+        ], { isClientDevice: true }),
+      ],
+    },
+  });
+  const app = await open("./fixtures/obpApp.tsx", { ...PHONE, host: { handlers: entry.handlers } });
+  await app.waitFor("phone-drawer-toggle");
+  await app.press("phone-drawer-toggle");
+  await app.waitFor("label:NSH skeleton");
+  await app.press("label:NSH skeleton");
+  await app.waitFor("accept-prompt-suggestion");
+
+  // Single-line pill: long ghost suggestion must not inflate the composer, and + / Send sit symmetrically inside it.
+  expect(app.shows("label:accept-prompt-suggestion >> text:Tab")).toBe(false);
+  const idleSurface = app.layout("id:chat-composer-surface")!;
+  const idlePlus = app.layout("composer-plus")!;
+  const idleSend = app.layout("Send")!;
+  expect(idleSurface.height).toBeLessThanOrEqual(56);
+  expect(idlePlus.x).toBeGreaterThanOrEqual(idleSurface.x);
+  expect(idleSend.x + idleSend.width).toBeLessThanOrEqual(idleSurface.x + idleSurface.width + 1);
+  expect(Math.abs(idlePlus.y - idleSend.y)).toBeLessThanOrEqual(1);
+
+  // Accepting fills the long draft and expands into the unified 2-row card with + and Send aligned on the bottom row.
+  await app.press("accept-prompt-suggestion");
+  await app.waitFor("accept-prompt-suggestion", { state: "gone" });
+  await app.waitUntil(() => {
+    const surface = app.layout("id:chat-composer-surface");
+    const plus = app.layout("composer-plus");
+    const editor = app.layout("id:composer-draft");
+    return Boolean(surface && plus && editor && surface.height > idleSurface.height && plus.y > editor.y);
+  });
+  const expandedSurface = app.layout("id:chat-composer-surface")!;
+  const expandedPlus = app.layout("composer-plus")!;
+  const expandedSend = app.layout("Send")!;
+  const expandedEditor = app.layout("id:composer-draft")!;
+  expect(expandedPlus.x).toBeGreaterThanOrEqual(expandedSurface.x);
+  expect(Math.abs(expandedPlus.y - expandedSend.y)).toBeLessThanOrEqual(1);
+  expect(expandedEditor.width).toBeGreaterThan(expandedSurface.width - 40);
+});
+
 test("a phone session exposes workspace tools in a multi-detent bottom sheet and omits desktop split-only entries", async () => {
   const entry = host();
   const app = await open("./fixtures/obpApp.tsx", { ...PHONE, host: { handlers: entry.handlers } });

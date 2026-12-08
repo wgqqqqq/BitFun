@@ -1,4 +1,4 @@
-import { Animated, cleanup, computed, createAnimatedValue, effect, Scroll, signal, Text, untracked, View, windowSize, type AnimatedNode, type CompositeAnimation, type InputRef, type ScrollRef, type ViewRef, type ViewStyle } from "nsh";
+import { Animated, cleanup, computed, createAnimatedValue, effect, keyboardFrame, safeArea, Scroll, signal, Text, untracked, View, windowSize, type AnimatedNode, type CompositeAnimation, type InputRef, type ScrollRef, type ViewRef, type ViewStyle } from "nsh";
 import { Dialog } from "nsh/base";
 import { formatPlural } from "../format";
 import { designTokens } from "../generated/designTokens";
@@ -319,7 +319,12 @@ function GlobalSearchDialogContent(props: {
       }}
       style={{
         position: "absolute", left: 0, top: 0, right: 0, bottom: 0, alignItems: "center",
-        justifyContent: "center", padding: compactLayout() ? space.md : metrics.viewportGutter,
+        justifyContent: "center",
+        paddingHorizontal: compactLayout() ? space.md : metrics.viewportGutter,
+        paddingTop: compactLayout() ? Math.max(space.md, safeArea().top + space.sm) : metrics.viewportGutter,
+        paddingBottom: compactLayout()
+          ? Math.max(space.md, keyboardFrame().height > 0 ? keyboardFrame().height + space.sm : safeArea().bottom + space.sm)
+          : metrics.viewportGutter,
         pointerEvents: props.open() ? "box-none" : "none",
       }}
     >

@@ -228,6 +228,7 @@ import { MobileSheet } from "../mobile/MobileSheet";
 import { MobileSurface } from "../mobile/MobileSurface";
 import {
   mobileAndroidRipple,
+  mobilePlatformProfile,
   mobileSpringProfile,
   mobileSpringTransition,
 } from "../mobile/mobilePlatform";
@@ -478,6 +479,7 @@ import {
   controlHeight,
   elevationShadow,
   fontMono,
+  inputFontSans,
   layout,
   palette,
   radii,
@@ -2243,8 +2245,8 @@ function ConversationHeader(props: { paneToRight: () => boolean; auxPaneHosted?:
           <View
             style={{
               position: "absolute",
-              left: 108,
-              right: 108,
+              left: 112,
+              right: 112,
               top: space.xs,
               bottom: 0,
               alignItems: "center",
@@ -4313,16 +4315,18 @@ function WelcomeStudio(props: {
               <View
                 role="button"
                 accessibilityLabel="welcome-needs-attention"
+                android={{ ripple: mobileAndroidRipple() }}
                 onPress={() => {
                   mobileHaptics.impact("light");
                   openSessionRow(entry().session.sessionId, entry().device.deviceId, entry().workspace.workspaceId);
                 }}
-                activeStyle={tactileActiveStyle(0.97)}
+                activeStyle={tactileActiveStyle(mobileSpringProfile().pressScale)}
                 focusVisibleStyle={focusRingStyle()}
                 style={{
                   paddingHorizontal: space.md,
                   paddingVertical: space.chip,
                   borderRadius: radii.pill,
+                  borderCurve: "continuous",
                   borderWidth: 1,
                   borderColor: palette().warningBorder,
                   backgroundColor: palette().warningSoft,
@@ -4331,7 +4335,7 @@ function WelcomeStudio(props: {
                   gap: space.sm,
                   maxWidth: "100%",
                   cursor: "pointer",
-                  ...pressTransition(MOTION_DURATION.fast),
+                  ...mobileSpringTransition("transform, opacity", "control"),
                 }}
               >
                 <StateMark state="needs_you" size={12} />
@@ -4406,43 +4410,42 @@ function WelcomeStudio(props: {
             >
               <Each of={starters()} key={item => item.id}>
                 {item => (
-                  <View
-                    role="button"
+                  <MobileSurface
+                    role="glassCapsule"
+                    accessibilityRole="button"
                     accessibilityLabel={`mobile-starter-${item().id}`}
+                    ripple
                     onPress={() => {
                       mobileHaptics.selection();
                       composerText.set(item().prompt);
                       composerInputRef?.focus();
                     }}
-                    activeStyle={tactileActiveStyle(0.97)}
+                    activeStyle={tactileActiveStyle(mobileSpringProfile().pressScale)}
                     focusVisibleStyle={focusRingStyle()}
                     style={{
-                      minHeight: 38,
+                      minHeight: 40,
                       paddingHorizontal: space.md,
                       paddingVertical: space.xs,
-                      borderRadius: 19,
+                      borderRadius: 20,
                       borderCurve: "continuous",
-                      borderWidth: 1,
-                      borderColor: palette().borderSubtle,
-                      backgroundColor: palette().panelRaised,
                       flexDirection: "row",
                       alignItems: "center",
                       gap: space.chip,
                       cursor: "pointer",
                       userSelect: "none",
-                      ...pressTransition(MOTION_DURATION.fast),
+                      ...mobileSpringTransition("transform, opacity", "control"),
                     }}
                   >
                     <Icon name={item().icon} size={14} color={palette().accent} />
                     <Text
                       style={{
-                        ...textStyle("label", { color: palette().textSecondary }),
+                        ...textStyle("label", { color: palette().text }),
                         numberOfLines: 1,
                       }}
                     >
                       {item().title}
                     </Text>
-                  </View>
+                  </MobileSurface>
                 )}
               </Each>
             </View>
@@ -4505,41 +4508,82 @@ function DesktopWelcome() {
 /** Subtle elevated floating circular scroll-to-bottom control. */
 function LatestPill(props?: { onPress?: () => void; accessibilityLabel?: string }) {
   const motion = enterMotion("fadeInUp", MOTION_DURATION.fast);
-  const size = () => (compactLayout() ? layout.touchTarget : controlHeight.md);
+  const activate = () => {
+    if (compactLayout()) mobileHaptics.selection();
+    (props?.onPress ?? jumpToTranscriptEndSmooth)();
+  };
   return (
-    <View
-      role="button"
-      accessibilityLabel={props?.accessibilityLabel ?? "Latest"}
-      tooltip={resolveTooltip(tr("sessions.latest"))}
-      onPress={props?.onPress ?? jumpToTranscriptEndSmooth}
-      style={[
-        {
-          position: "absolute",
-          bottom: space.sm,
-          ...(compactLayout() ? { right: space.lg } : { alignSelf: "center" }),
-          width: size(),
-          height: size(),
-          alignItems: "center",
-          justifyContent: "center",
-          borderRadius: radii.pill,
-          borderWidth: 1,
-          borderColor: palette().borderStrong,
-          backgroundColor: palette().glassOverlayBg,
-          backdropFilter: "blur(12px)",
-          boxShadow: palette().shadowOverlay,
-          transformOrigin: "bottom center",
-          cursor: "pointer",
-          userSelect: "none",
-          ...pressTransition(MOTION_DURATION.fast),
-        },
-        motion.style,
-      ]}
-      hoverStyle={{ backgroundColor: palette().panelHover }}
-      activeStyle={tactileActiveStyle(0.95)}
-      focusVisibleStyle={focusRingStyle()}
+    <If
+      when={compactLayout()}
+      else={
+        <View
+          role="button"
+          accessibilityLabel={props?.accessibilityLabel ?? "Latest"}
+          tooltip={resolveTooltip(tr("sessions.latest"))}
+          onPress={activate}
+          style={[
+            {
+              position: "absolute",
+              bottom: space.sm,
+              alignSelf: "center",
+              width: controlHeight.md,
+              height: controlHeight.md,
+              alignItems: "center",
+              justifyContent: "center",
+              borderRadius: radii.pill,
+              borderWidth: 1,
+              borderColor: palette().borderStrong,
+              backgroundColor: palette().glassOverlayBg,
+              backdropFilter: "blur(12px)",
+              boxShadow: palette().shadowOverlay,
+              transformOrigin: "bottom center",
+              cursor: "pointer",
+              userSelect: "none",
+              ...pressTransition(MOTION_DURATION.fast),
+            },
+            motion.style,
+          ]}
+          hoverStyle={{ backgroundColor: palette().panelHover }}
+          activeStyle={tactileActiveStyle(0.95)}
+          focusVisibleStyle={focusRingStyle()}
+        >
+          <Icon name="arrow-down" size={14} color={palette().text} />
+        </View>
+      }
     >
-      <Icon name="arrow-down" size={14} color={palette().text} />
-    </View>
+      <MobileSurface
+        role="glassCapsule"
+        accessibilityRole="button"
+        accessibilityLabel={props?.accessibilityLabel ?? "Latest"}
+        tooltip={resolveTooltip(tr("sessions.latest"))}
+        hitSlop={touchSlop(40)}
+        ripple
+        rippleBorderless
+        onPress={activate}
+        activeStyle={tactileActiveStyle(mobileSpringProfile().pressScale)}
+        focusVisibleStyle={focusRingStyle()}
+        style={[
+          {
+            position: "absolute",
+            bottom: space.sm,
+            alignSelf: "center",
+            width: 40,
+            height: 40,
+            alignItems: "center",
+            justifyContent: "center",
+            borderRadius: 20,
+            borderCurve: "continuous",
+            transformOrigin: "bottom center",
+            cursor: "pointer",
+            userSelect: "none",
+            ...mobileSpringTransition("transform, opacity", "control"),
+          },
+          motion.style,
+        ]}
+      >
+        <Icon name="arrow-down" size={17} color={palette().text} />
+      </MobileSurface>
+    </If>
   );
 }
 
@@ -7954,7 +7998,7 @@ function ComposerSubmitAction(props: {
         <IconCircleButton
           icon={icon()}
           variant={disabled() ? "subtle" : "primary"}
-          size={compactLayout() ? 32 : chatComposerMetrics.controlHeight}
+          size={compactLayout() ? 34 : chatComposerMetrics.controlHeight}
           iconSize={compactLayout() ? 16 : chatComposerMetrics.actionIconSize}
           accessibilityLabel={label()}
           tooltip={tr(showStop() ? "sessions.stopTurn" : "sessions.sendMessage")}
@@ -8047,12 +8091,30 @@ function SessionComposer(props: SessionComposerProps) {
   const localComposing = signal(false);
   const localPlusOpen = props.plusOpen ?? signal(false);
   const localPlusAnchor = props.plusAnchor ?? signal<ViewRef | null>(null);
+  const multilineLatched = signal(false);
   // Single source of truth across Primary, Secondary Split, and BTW panes:
   // touch sizing only follows compact/mobile viewports; inline tool collapsing follows
   // this pane's own measured width so every session pane looks and behaves identically.
   const isTouch = () => compactLayout();
+  const isMobileOs = () => mobilePlatformProfile() !== "generic";
   const collapseInline = () =>
     compactLayout() || (paneWidth() > 0 && paneWidth() <= 490);
+  const hasRichContent = () =>
+    Boolean(
+      props.images?.().length
+      || props.files?.().length
+      || props.references?.().length
+      || props.attachmentNotice?.(),
+    );
+  const mobileExpanded = () => hasRichContent() || multilineLatched();
+  effect(() => {
+    const draft = props.draft();
+    if (!draft) {
+      multilineLatched.set(false);
+    } else if (draft.includes("\n")) {
+      multilineLatched.set(true);
+    }
+  });
   const composerInset = () => props.padX?.() ?? sessionsPadX();
   const isDisabled = () => Boolean(props.disabled?.());
   const policyDevice = () => props.deviceId?.() || fleetDeviceContext();
@@ -8157,53 +8219,7 @@ function SessionComposer(props: SessionComposerProps) {
           dragging={localDrag()}
           compact={false}
           pill={compactLayout()}
-          leadingExternal={
-            compactLayout() ? (
-              <MobileSurface
-                role="glassCapsule"
-                iosBackdropMaterial="thin"
-                androidElevation={3}
-                ripple
-                rippleBorderless
-                viewRef={el => {
-                  localPlusAnchor.set(el);
-                  props.onPlusAnchorEl?.(el);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={props.plusAccessibilityLabel}
-                onPress={() => {
-                  mobileHaptics.selection();
-                  togglePlus();
-                }}
-                activeStyle={tactileActiveStyle(mobileSpringProfile().pressScale)}
-                focusVisibleStyle={focusRingStyle()}
-                style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 22,
-                  borderCurve: "continuous",
-                  ...(localPlusOpen()
-                    ? {
-                        borderWidth: 1,
-                        borderColor: palette().accentBorder,
-                        backgroundColor: palette().accentSoft,
-                      }
-                    : {}),
-                  alignItems: "center",
-                  justifyContent: "center",
-                  cursor: "pointer",
-                  userSelect: "none",
-                  ...mobileSpringTransition("transform, opacity", "control"),
-                }}
-              >
-                <Icon
-                  name="plus"
-                  size={18}
-                  color={localPlusOpen() ? palette().accent : palette().text}
-                />
-              </MobileSurface>
-            ) : undefined
-          }
+          expanded={mobileExpanded()}
           attachmentStrip={
             <ComposerAttachmentStrip
               images={props.images}
@@ -8222,89 +8238,132 @@ function SessionComposer(props: SessionComposerProps) {
               accessibilityLabel={placeholder()}
               accessibilityState={{ disabled: isDisabled() }}
               accessibilityValue={{ text: props.draft() }}
-              style={{ flexDirection: "row", alignItems: "flex-start", gap: space.sm }}
+              style={{
+                flexDirection: "row",
+                alignItems: suggestionActive() ? "center" : "flex-start",
+                gap: space.xs,
+                minWidth: 0,
+              }}
             >
-              <Each of={[editorOwner()]} key={owner => owner}>
-                {() => {
-                  let mountedHandle: ComposerInputHandle | undefined;
-                  const isActiveInstance = () => !mountedHandle || inputHandle === mountedHandle;
-                  return (
-                    <PromptReferenceEditor
-                      draft={props.draft}
-                      inputLabel={props.inputAccessibilityLabel}
-                      labelPrefix={props.pane === 1 ? "secondary-composer-prompt-reference" : undefined}
-                      placeholder={placeholder()}
-                      disabled={isDisabled()}
-                      fontSize={editorFontSize()}
-                      lineHeight={editorLineHeight()}
-                      minHeight={editorLineHeight()}
-                      maxHeight={editorMaxHeight()}
-                      autoFocus={props.autoFocus}
-                      pickerOpen={pickerOpen}
-                      suggestionActive={suggestionActive}
-                      onAcceptSuggestion={acceptPromptSuggestion}
-                      onChange={applyDraftValue}
-                      onSelection={selection => {
-                        if (selection.text !== props.draft()) return;
-                        slash?.setCaret(selection.text, selection.end);
-                        props.onSelectionChange?.(selection.end);
-                      }}
-                      onCaretMove={props.onCaretMove}
-                      onFocus={() => {
-                        props.onFocusPane?.();
-                        props.onFocusChange?.(true);
-                      }}
-                      onBlur={() => {
-                        if (!isActiveInstance()) return;
-                        localComposing.set(false);
-                        props.onFocusChange?.(false);
-                      }}
-                      onComposition={composing => {
-                        if (!isActiveInstance()) return;
-                        localComposing.set(composing);
-                      }}
-                      onMount={handle => {
-                        if (handle) {
-                          mountedHandle = handle;
-                          inputHandle = handle;
-                          props.inputRef?.(handle);
-                        } else if (mountedHandle && inputHandle === mountedHandle) {
-                          mountedHandle = undefined;
-                          inputHandle = undefined;
-                          localComposing.set(false);
-                          props.inputRef?.(undefined);
-                        }
-                      }}
-                      onSubmit={props.onSubmit}
-                      onPickerKey={props.onKeyPress}
-                      onPaste={event => {
-                        if (!isDisabled()) props.onPaste?.(event, insertTextAtSelection);
-                      }}
-                    />
-                  );
+              <View
+                onLayout={event => {
+                  if (props.draft().length > 0 && event.bounds.size.height > editorLineHeight() * 1.45) {
+                    multilineLatched.set(true);
+                  }
                 }}
-              </Each>
-              <If when={props.promptSuggestion?.() ?? ""}>
+                style={{ flex: 1, minWidth: 0, position: "relative" }}
+              >
+                <Each of={[editorOwner()]} key={owner => owner}>
+                  {() => {
+                    let mountedHandle: ComposerInputHandle | undefined;
+                    const isActiveInstance = () => !mountedHandle || inputHandle === mountedHandle;
+                    return (
+                      <PromptReferenceEditor
+                        draft={props.draft}
+                        inputLabel={props.inputAccessibilityLabel}
+                        labelPrefix={props.pane === 1 ? "secondary-composer-prompt-reference" : undefined}
+                        placeholder={suggestionActive() ? "" : placeholder()}
+                        disabled={isDisabled()}
+                        fontSize={editorFontSize()}
+                        lineHeight={editorLineHeight()}
+                        minHeight={editorLineHeight()}
+                        maxHeight={editorMaxHeight()}
+                        autoFocus={props.autoFocus}
+                        pickerOpen={pickerOpen}
+                        suggestionActive={suggestionActive}
+                        onAcceptSuggestion={acceptPromptSuggestion}
+                        onChange={applyDraftValue}
+                        onSelection={selection => {
+                          if (selection.text !== props.draft()) return;
+                          slash?.setCaret(selection.text, selection.end);
+                          props.onSelectionChange?.(selection.end);
+                        }}
+                        onCaretMove={props.onCaretMove}
+                        onFocus={() => {
+                          props.onFocusPane?.();
+                          props.onFocusChange?.(true);
+                        }}
+                        onBlur={() => {
+                          if (!isActiveInstance()) return;
+                          localComposing.set(false);
+                          props.onFocusChange?.(false);
+                        }}
+                        onComposition={composing => {
+                          if (!isActiveInstance()) return;
+                          localComposing.set(composing);
+                        }}
+                        onMount={handle => {
+                          if (handle) {
+                            mountedHandle = handle;
+                            inputHandle = handle;
+                            props.inputRef?.(handle);
+                          } else if (mountedHandle && inputHandle === mountedHandle) {
+                            mountedHandle = undefined;
+                            inputHandle = undefined;
+                            localComposing.set(false);
+                            props.inputRef?.(undefined);
+                          }
+                        }}
+                        onSubmit={props.onSubmit}
+                        onPickerKey={props.onKeyPress}
+                        onPaste={event => {
+                          if (!isDisabled()) props.onPaste?.(event, insertTextAtSelection);
+                        }}
+                      />
+                    );
+                  }}
+                </Each>
+                <If when={suggestionActive()}>
+                  <View
+                    style={{
+                      position: "absolute",
+                      left: 0,
+                      right: 0,
+                      top: 0,
+                      bottom: 0,
+                      justifyContent: "center",
+                      pointerEvents: "none",
+                    }}
+                  >
+                    <Text
+                      style={{
+                        color: palette().textMuted,
+                        fontFamily: inputFontSans(),
+                        fontSize: editorFontSize(),
+                        lineHeight: editorLineHeight(),
+                        numberOfLines: 1,
+                        textOverflow: "ellipsis",
+                      }}
+                    >
+                      {props.promptSuggestion?.() ?? ""}
+                    </Text>
+                  </View>
+                </If>
+              </View>
+              <If when={suggestionActive()}>
                 <View
                   role="button"
                   focusable={false}
                   accessibilityLabel="accept-prompt-suggestion"
                   tooltip={<TooltipBubble text={tr("sessions.promptSuggestionAcceptTooltip")} />}
                   hitSlop={touchSlop(editorLineHeight())}
-                  onPress={acceptPromptSuggestion}
+                  onPress={() => {
+                    if (isTouch()) mobileHaptics.selection();
+                    acceptPromptSuggestion();
+                  }}
                   style={{
                     boxSizing: "border-box",
                     flexDirection: "row",
                     alignItems: "center",
                     justifyContent: "center",
                     flexShrink: 0,
-                    minWidth: 34,
-                    height: editorLineHeight(),
-                    paddingHorizontal: space.chip,
-                    borderRadius: radii.sm,
+                    minWidth: isMobileOs() ? 28 : 34,
+                    height: isMobileOs() ? 28 : editorLineHeight(),
+                    paddingHorizontal: isMobileOs() ? 0 : space.chip,
+                    borderRadius: isMobileOs() ? 14 : radii.sm,
                     borderCurve: "continuous",
-                    borderWidth: 1,
-                    borderColor: palette().border,
+                    borderWidth: isMobileOs() ? 0 : 1,
+                    borderColor: isMobileOs() ? "transparent" : palette().border,
                     backgroundColor: palette().surfaceSubtle,
                     cursor: "pointer",
                     userSelect: "none",
@@ -8317,19 +8376,26 @@ function SessionComposer(props: SessionComposerProps) {
                   activeStyle={tactileActiveStyle(0.95)}
                   focusVisibleStyle={focusRingStyle()}
                 >
-                  <Text
-                    style={{
-                      color: palette().textSecondary,
-                      fontSize: textSize(11),
-                      lineHeight: textLineHeight(11, 1.15),
-                      fontWeight: "500",
-                      fontFamily: fontMono(),
-                      letterSpacing: 0.2,
-                      numberOfLines: 1,
-                    }}
+                  <If
+                    when={isMobileOs()}
+                    else={
+                      <Text
+                        style={{
+                          color: palette().textSecondary,
+                          fontSize: textSize(11),
+                          lineHeight: textLineHeight(11, 1.15),
+                          fontWeight: "500",
+                          fontFamily: fontMono(),
+                          letterSpacing: 0.2,
+                          numberOfLines: 1,
+                        }}
+                      >
+                        {"Tab"}
+                      </Text>
+                    }
                   >
-                    {"Tab"}
-                  </Text>
+                    <Icon name="arrow-right" size={13} color={palette().textSecondary} />
+                  </If>
                 </View>
               </If>
             </View>
@@ -8358,12 +8424,39 @@ function SessionComposer(props: SessionComposerProps) {
                     />
                   }
                 >
-                  <TouchTargetButton
-                    icon="plus"
-                    tone={localPlusOpen() || nativeIOSPhone() ? "active" : "ghost"}
+                  <View
+                    role="button"
                     accessibilityLabel={props.plusAccessibilityLabel}
-                    onPress={togglePlus}
-                  />
+                    accessibilityState={{ expanded: localPlusOpen() }}
+                    hitSlop={touchSlop(34)}
+                    android={{ ripple: mobileAndroidRipple({ borderless: true }) }}
+                    onPress={() => {
+                      mobileHaptics.selection();
+                      togglePlus();
+                    }}
+                    activeStyle={tactileActiveStyle(mobileSpringProfile().pressScale)}
+                    focusVisibleStyle={focusRingStyle()}
+                    style={{
+                      width: 34,
+                      height: 34,
+                      borderRadius: 17,
+                      borderCurve: "continuous",
+                      backgroundColor: localPlusOpen() ? palette().accentSoft : palette().surfaceSubtle,
+                      borderWidth: localPlusOpen() ? 1 : 0,
+                      borderColor: localPlusOpen() ? palette().accentBorder : "transparent",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      cursor: "pointer",
+                      userSelect: "none",
+                      ...mobileSpringTransition("transform, background-color", "control"),
+                    }}
+                  >
+                    <Icon
+                      name="plus"
+                      size={17}
+                      color={localPlusOpen() ? palette().accent : palette().text}
+                    />
+                  </View>
                 </If>
               </View>
               <If when={!collapseInline() && props.showAgentPicker !== false}>
