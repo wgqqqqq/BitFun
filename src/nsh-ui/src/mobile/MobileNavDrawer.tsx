@@ -91,14 +91,14 @@ function DrawerNavItem(props: {
         backgroundColor: props.active ? palette().chromeActive : "transparent",
         cursor: "pointer",
         userSelect: "none",
-        ...mobileSpringTransition("transform, background-color", "control"),
+        ...mobileSpringTransition("transform, background-color, color", "control"),
       }}
     >
-      <Icon name={props.icon} size={17} color={palette().chromeText} />
+      <Icon name={props.icon} size={17} color={props.active ? palette().chromeAccent : palette().chromeTextMuted} />
       <Text
         style={{
-          ...textStyle("body", { color: palette().chromeText }),
-          fontWeight: props.active ? "600" : "500",
+          ...textStyle("body", { color: props.active ? palette().chromeAccent : palette().chromeText }),
+          fontWeight: props.active ? "600" : "450",
           flex: 1,
           minWidth: 0,
           numberOfLines: 1,
@@ -188,7 +188,7 @@ function DrawerSessionRow(props: {
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <Text
               style={{
-                ...textStyle("body", { color: palette().chromeText }),
+                ...textStyle("body", { color: active() ? palette().chromeAccent : palette().chromeText }),
                 fontWeight: active() ? "600" : "400",
                 numberOfLines: 1,
                 textOverflow: "ellipsis",
@@ -472,7 +472,8 @@ export function MobileNavDrawer(props: MobileNavDrawerProps): JSX.Element {
                       ...textStyle("caption", {
                         color: group().id === "needs_you" ? palette().warning : palette().chromeTextMuted,
                       }),
-                      fontWeight: group().id === "needs_you" ? "600" : "500",
+                      fontWeight: group().id === "needs_you" ? "600" : "550",
+                      letterSpacing: 0.15,
                       paddingHorizontal: space.md,
                       paddingVertical: space.xs,
                     }}
