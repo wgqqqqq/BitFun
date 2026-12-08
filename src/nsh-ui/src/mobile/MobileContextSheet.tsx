@@ -25,13 +25,15 @@ import {
   navigateScene,
   selectWorkspace,
 } from "../state";
-import { layout, palette, radii, space, textStyle } from "../theme";
+import { layout, palette, radii, space, textStyle, touchSlop } from "../theme";
 import { DeviceBadge, StateMark, deviceException } from "../ui/fleet";
 import { Icon } from "../ui/icons";
+import { tactileActiveStyle } from "../ui/motion";
 import { DropdownMenu, type DropdownMenuItem } from "../ui/overlays";
-import { Button, IconButton } from "../ui/primitives";
+import { Button, IconButton, focusRingStyle } from "../ui/primitives";
 import { InsetGroup, InsetRow, StudioSection } from "../ui/studio";
 import { defaultWorkspaceIcon, workspaceGlyphIcon, workspaceMenuItems } from "../ui/workspaceActions";
+import { mobileAndroidRipple, mobileSpringProfile, mobileSpringTransition } from "./mobilePlatform";
 import { MobileSheet } from "./MobileSheet";
 import { mobileContextSheetOpen, mobileHaptics } from "./mobileState";
 
@@ -234,21 +236,35 @@ export function MobileContextSheet(): JSX.Element {
           variant="secondary"
           size="sm"
           accessibilityLabel="mobile-context-quick-new"
-          style={{ height: 36 }}
+          style={{ height: 34, borderRadius: radii.pill }}
           onPress={startNewInActive}
         />
-        <IconButton
-          icon="close"
-          size="sm"
+        <View
+          role="button"
           accessibilityLabel="mobile-context-close"
-          style={{
-            width: 32,
-            height: 32,
-            borderRadius: 16,
-            backgroundColor: palette().surfaceSubtle,
+          hitSlop={touchSlop(34)}
+          android={{ ripple: mobileAndroidRipple({ borderless: true }) }}
+          onPress={() => {
+            mobileHaptics.selection();
+            close();
           }}
-          onPress={close}
-        />
+          activeStyle={tactileActiveStyle(mobileSpringProfile().pressScale)}
+          focusVisibleStyle={focusRingStyle()}
+          style={{
+            width: 34,
+            height: 34,
+            borderRadius: 17,
+            borderCurve: "continuous",
+            backgroundColor: palette().surfaceSubtle,
+            alignItems: "center",
+            justifyContent: "center",
+            cursor: "pointer",
+            userSelect: "none",
+            ...mobileSpringTransition("transform, opacity", "control"),
+          }}
+        >
+          <Icon name="close" size={16} color={palette().textSecondary} />
+        </View>
       </View>
 
       <Scroll

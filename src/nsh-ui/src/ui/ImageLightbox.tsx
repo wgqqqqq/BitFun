@@ -3,14 +3,15 @@
 // image preview. The file viewer keeps its zoom and rotation when expanded,
 // and exports the original workspace bytes through the controller shell.
 
-import { Animated, Canvas, Clipboard, Image, PanResponder, Scroll, Text, View, cleanup, computed, createAnimatedValue, effect, signal, untracked, windowSize, type AnimatedNode, type CompositeAnimation, type ViewRef, type ViewStyle } from "nsh";
+import { Animated, Canvas, Clipboard, Image, PanResponder, Scroll, Text, View, cleanup, computed, createAnimatedValue, effect, signal, untracked, windowSize, type AnimatedNode, type CompositeAnimation, type JSX, type ViewRef, type ViewStyle } from "nsh";
 import { Dialog } from "nsh/base";
 import { isAvailable as desktopMenusAvailable, Menu } from "nsh/desktop";
 import { localBinaryFileExport } from "../bridge";
 import { formatBytes, formatCount } from "../format";
 import { localizeHostError, tr } from "../i18n";
+import { MobileSurface } from "../mobile/MobileSurface";
 import { errorMessageOf } from "../shared/errorUtils";
-import { elevationShadow, palette, radii, space, textLineHeight, textSize, textStyle } from "../theme";
+import { compactLayout, elevationShadow, palette, radii, space, textLineHeight, textSize, textStyle } from "../theme";
 import { Icon } from "./icons";
 import {
   MOTION_DURATION,
@@ -176,30 +177,12 @@ function ImageViewerToolbar(props: ImageViewerToolbarProps) {
   const atMin = () => props.effectiveScale() <= ZOOM_MIN + 1e-4;
   const atMax = () => props.effectiveScale() >= ZOOM_MAX - 1e-4;
 
-  return (
-    <View
-      accessibilityLabel="image-viewer-toolbar"
-      onPress={() => undefined}
-      style={[{
-        flexDirection: "row",
-        alignItems: "center",
-        flexShrink: 0,
-        gap: 2,
-      }, props.fileName ? undefined : {
-        paddingHorizontal: 6,
-        paddingVertical: 4,
-        borderRadius: radii.pill,
-        borderWidth: 1,
-        borderColor: palette().border,
-        backgroundColor: palette().glassOverlayBg,
-        backdropFilter: "blur(16px) saturate(1.2)",
-        boxShadow: `${elevationShadow(2)}, ${palette().innerHighlight}`,
-      }]}
-    >
+  const toolbarControls = () => (
+    <>
       <IconButton
         icon="minus"
-        size="xs"
-        iconSize={13}
+        size={compactLayout() && !props.fileName ? "sm" : "xs"}
+        iconSize={compactLayout() && !props.fileName ? 15 : 13}
         disabled={atMin()}
         tooltip={tr("files.zoomOut")}
         accessibilityLabel="image-zoom-out"
@@ -213,7 +196,7 @@ function ImageViewerToolbar(props: ImageViewerToolbarProps) {
         onPress={() => props.onZoomChange("fit")}
         style={{
           minWidth: 46,
-          height: 24,
+          height: compactLayout() && !props.fileName ? 32 : 24,
           paddingHorizontal: space.xs,
           borderRadius: radii.pill,
           alignItems: "center",
@@ -237,14 +220,67 @@ function ImageViewerToolbar(props: ImageViewerToolbarProps) {
       </View>
       <IconButton
         icon="plus"
-        size="xs"
-        iconSize={13}
+        size={compactLayout() && !props.fileName ? "sm" : "xs"}
+        iconSize={compactLayout() && !props.fileName ? 15 : 13}
         disabled={atMax()}
         tooltip={tr("files.zoomIn")}
         accessibilityLabel="image-zoom-in"
         style={{ borderRadius: radii.pill }}
         onPress={() => props.onZoomChange(stepImageZoom(props.zoom(), 1, props.effectiveScale()))}
       />
+    </>
+  );
+
+  const toolbarFrame = (children: JSX.Element) => (
+    <If
+      when={compactLayout() && !props.fileName}
+      else={
+        <View
+          accessibilityLabel="image-viewer-toolbar"
+          onPress={() => undefined}
+          style={[{
+            flexDirection: "row",
+            alignItems: "center",
+            flexShrink: 0,
+            gap: 2,
+          }, props.fileName ? undefined : {
+            paddingHorizontal: 6,
+            paddingVertical: 4,
+            borderRadius: radii.pill,
+            borderWidth: 1,
+            borderColor: palette().border,
+            backgroundColor: palette().glassOverlayBg,
+            backdropFilter: "blur(16px)",
+            boxShadow: `${elevationShadow(2)}, ${palette().innerHighlight}`,
+          }]}
+        >
+          {children}
+        </View>
+      }
+    >
+      <MobileSurface
+        role="glassCapsule"
+        accessibilityLabel="image-viewer-toolbar"
+        onPress={() => undefined}
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          flexShrink: 0,
+          gap: 2,
+          paddingHorizontal: 8,
+          paddingVertical: 5,
+          borderRadius: radii.pill,
+          borderCurve: "continuous",
+        }}
+      >
+        {children}
+      </MobileSurface>
+    </If>
+  );
+
+  return toolbarFrame(
+    <>
+      {toolbarControls()}
 
       <ToolbarSeparator />
 
@@ -278,12 +314,12 @@ function ImageViewerToolbar(props: ImageViewerToolbarProps) {
 
       <ToolbarSeparator />
 
-      <IconButton icon="rotate-cw" size="xs" tooltip={tr("files.rotateImage")}
+      <IconButton icon="rotate-cw" size={compactLayout() && !props.fileName ? "sm" : "xs"} tooltip={tr("files.rotateImage")}
         accessibilityLabel="image-rotate-clockwise" disabled={!props.canExport} onPress={props.onRotate} />
       <IconButton
         icon={copied() ? "check" : "copy"}
-        size="xs"
-        iconSize={13}
+        size={compactLayout() && !props.fileName ? "sm" : "xs"}
+        iconSize={compactLayout() && !props.fileName ? 15 : 13}
         accessibilityLabel="image-lightbox-copy"
         tooltip={tr("sessions.copyImage")}
         style={{ borderRadius: radii.pill }}
@@ -304,15 +340,15 @@ function ImageViewerToolbar(props: ImageViewerToolbarProps) {
         <ToolbarSeparator />
         <IconButton
           icon={props.fileName ? "minimize" : "close"}
-          size="xs"
-          iconSize={13}
+          size={compactLayout() && !props.fileName ? "sm" : "xs"}
+          iconSize={compactLayout() && !props.fileName ? 15 : 13}
           accessibilityLabel="image-lightbox-close"
           tooltip={tr(props.fileName ? "files.exitImageFullscreen" : "common.close")}
           style={{ borderRadius: radii.pill }}
           onPress={() => props.onClose?.()}
         />
       </If>
-    </View>
+    </>
   );
 }
 

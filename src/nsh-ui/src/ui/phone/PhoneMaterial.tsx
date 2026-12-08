@@ -1,5 +1,5 @@
-import { platform, shadersAvailable, View, type JSX, type ViewStyle } from "nsh";
-import { palette } from "../../theme";
+import { type JSX, type ViewStyle } from "nsh";
+import { MobileSurface, type MobileSurfaceRole } from "../../mobile/MobileSurface";
 
 export const phoneGlassStyle = {
   glassEffect: "regular",
@@ -17,34 +17,33 @@ interface PhoneMaterialProps {
   children?: JSX.Element;
 }
 
+function mapToneToRole(tone: PhoneMaterialTone): MobileSurfaceRole {
+  switch (tone) {
+    case "canvas":
+      return "canvas";
+    case "surface":
+      return "glassCapsule";
+    case "overlay":
+      return "sheet";
+    default:
+      return "glassChrome";
+  }
+}
+
 /**
- * One material policy for the phone shell. iOS and the web use the existing
- * blur pipeline when it is available. Android keeps the same translucent
- * surface without assuming a blur implementation, and every platform has an
- * opaque themed fallback.
+ * Legacy phone material adapter delegating to `MobileSurface` so every mobile
+ * surface shares the same native iOS 26 Liquid Glass / Android M3 / HarmonyOS
+ * ArkUI BackdropBlur material policy.
  */
 export function PhoneMaterial(props: PhoneMaterialProps): JSX.Element {
-  const tone = () => props.tone ?? "chrome";
-  const backgroundColor = () => {
-    if (tone() === "canvas") return palette().canvas;
-    if (tone() === "overlay") return palette().glassOverlayBg;
-    if (tone() === "surface") return palette().glassSurface;
-    return palette().glassChromeBg;
-  };
-  const blurSupported = () =>
-    tone() !== "canvas" && (platform.os === "ios" || platform.os === "web") && shadersAvailable();
-
   return (
-    <View
+    <MobileSurface
+      role={mapToneToRole(props.tone ?? "chrome")}
       accessibilityLabel={props.accessibilityLabel}
       testID={props.testID}
-      style={{
-        backgroundColor: backgroundColor(),
-        ...(blurSupported() ? { backdropFilter: "blur(20px) saturate(1.2)" } : {}),
-        ...props.style,
-      }}
+      style={props.style}
     >
       {props.children}
-    </View>
+    </MobileSurface>
   );
 }

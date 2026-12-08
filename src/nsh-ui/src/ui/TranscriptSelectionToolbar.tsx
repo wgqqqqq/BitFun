@@ -4,7 +4,9 @@ import type { TextViewRef, TextViewSelectionEvent } from "nsh/base";
 import { getConfig } from "../api";
 import { listenEvent } from "../bridge";
 import { tr } from "../i18n";
-import { compactLayout, palette, space } from "../theme";
+import { mobileHaptics } from "../mobile/mobileState";
+import { MobileSurface } from "../mobile/MobileSurface";
+import { compactLayout, palette, radii, space } from "../theme";
 import { Button } from "./primitives";
 import { menuSurfaceStyle } from "./overlays";
 
@@ -127,6 +129,7 @@ export function TranscriptSelectionToolbar(props: {
   const choose = (action: (text: string) => void) => {
     const excerpt = props.selection.visible();
     if (!excerpt) return;
+    if (compactLayout()) mobileHaptics.selection();
     props.selection.dismiss();
     excerpt.source.clearSelection();
     action(excerpt.text);
@@ -136,15 +139,44 @@ export function TranscriptSelectionToolbar(props: {
       {excerpt => (
         <PopupOverlay anchor={excerpt().anchor} placement="top" align="center" offset={space.xs} margin={space.sm}
           onCancel={props.selection.dismiss} onPressOutside={props.selection.dismiss}>
-          <View onTouchStartCapture={props.selection.beginPress} onTouchEndCapture={props.selection.endPress}
-            onTouchCancelCapture={props.selection.dismiss}
-            style={{ ...menuSurfaceStyle(), padding: space.hair, flexDirection: "row", alignItems: "center" }}>
-            <Button label={tr("chat.selectionQuote")} variant="ghost" size={compactLayout() ? "md" : "xs"}
-              onPress={() => choose(props.onQuote)} />
-            <View style={{ width: 1, height: space.md, backgroundColor: palette().border }} />
-            <Button label={tr("chat.selectionBtw")} variant="ghost" size={compactLayout() ? "md" : "xs"}
-              onPress={() => choose(props.onBtw)} />
-          </View>
+          <If
+            when={compactLayout()}
+            else={
+              <View onTouchStartCapture={props.selection.beginPress} onTouchEndCapture={props.selection.endPress}
+                onTouchCancelCapture={props.selection.dismiss}
+                style={{ ...menuSurfaceStyle(), padding: space.hair, flexDirection: "row", alignItems: "center" }}>
+                <Button label={tr("chat.selectionQuote")} variant="ghost" size="xs"
+                  onPress={() => choose(props.onQuote)} />
+                <View style={{ width: 1, height: space.md, backgroundColor: palette().border }} />
+                <Button label={tr("chat.selectionBtw")} variant="ghost" size="xs"
+                  onPress={() => choose(props.onBtw)} />
+              </View>
+            }
+          >
+            <MobileSurface
+              role="glassCapsule"
+              onTouchStartCapture={props.selection.beginPress}
+              onTouchEndCapture={props.selection.endPress}
+              onTouchCancelCapture={props.selection.dismiss}
+              style={{
+                paddingHorizontal: space.xs,
+                paddingVertical: space.hair,
+                borderRadius: radii.pill,
+                borderCurve: "continuous",
+                flexDirection: "row",
+                alignItems: "center",
+                gap: space.hair,
+              }}
+            >
+              <Button label={tr("chat.selectionQuote")} variant="ghost" size="md"
+                style={{ borderRadius: radii.pill }}
+                onPress={() => choose(props.onQuote)} />
+              <View style={{ width: 1, height: space.md, backgroundColor: palette().borderSubtle }} />
+              <Button label={tr("chat.selectionBtw")} variant="ghost" size="md"
+                style={{ borderRadius: radii.pill }}
+                onPress={() => choose(props.onBtw)} />
+            </MobileSurface>
+          </If>
         </PopupOverlay>
       )}
     </PopupPresence>

@@ -15,10 +15,10 @@ export function ChatComposer(props: {
   editor: JSX.Element;
   startActions: JSX.Element;
   endActions: JSX.Element;
-  /** Detached leading control (ChatGPT-style circular "+" button) rendered outside the pill on phone. */
-  leadingExternal?: JSX.Element;
-  /** Compact mobile pill presentation (`borderRadius: 24`, single-row inline actions). */
+  /** Compact mobile pill presentation (`borderRadius: 24` single-row pill, expanding seamlessly to a unified 2-row card). */
   pill?: boolean;
+  /** True when the mobile composer should present its 2-row full-width editor + bottom action bar layout. */
+  expanded?: boolean;
   attachmentStrip?: JSX.Element;
   contextBar?: JSX.Element;
   cardRef?: (view: ViewRef | null) => void;
@@ -26,6 +26,7 @@ export function ChatComposer(props: {
   compact?: boolean;
 }) {
   const glass = nativeIOSPhone();
+  const pillExpanded = () => Boolean(props.expanded || props.contextBar != null);
   return (
     <If
       when={Boolean(props.pill)}
@@ -56,79 +57,80 @@ export function ChatComposer(props: {
         />
       }
     >
-      <View
-        ref={node => props.cardRef?.(node)}
+      <MobileSurface
+        viewRef={node => props.cardRef?.(node)}
         testID="chat-composer-surface"
+        role="glassCapsule"
+        iosBackdropMaterial="thin"
+        androidElevation={3}
         style={{
-          flexDirection: "row",
-          alignItems: "flex-end",
           width: "100%",
           minWidth: 0,
-          gap: space.sm,
+          minHeight: pillExpanded() ? 86 : 48,
+          boxSizing: "border-box",
+          display: "grid",
+          alignItems: "center",
+          columnGap: space.sm,
+          rowGap: pillExpanded() ? space.xs : 0,
+          gridTemplateColumns: "auto minmax(0, 1fr) auto",
+          gridTemplateRows: pillExpanded() ? "auto minmax(34px, auto)" : "minmax(34px, auto)",
+          paddingLeft: pillExpanded() ? 10 : 7,
+          paddingRight: pillExpanded() ? 10 : 7,
+          paddingTop: pillExpanded() ? 10 : 7,
+          paddingBottom: 7,
+          borderRadius: pillExpanded() ? 22 : 24,
+          borderCurve: "continuous",
+          ...(props.dragging
+            ? {
+                borderWidth: 1,
+                borderColor: palette().accent,
+                backgroundColor: palette().accentSoft,
+              }
+            : {}),
+          ...mobileSpringTransition("transform, border-color, background-color", "control"),
         }}
+        focusVisibleStyle={{ borderColor: props.dragging ? palette().accent : palette().borderStrong }}
       >
-        <If when={Boolean(props.leadingExternal)}>
-          <View style={{ flexShrink: 0, marginBottom: 0 }}>{props.leadingExternal}</View>
-        </If>
-        <MobileSurface
-          role="glassCapsule"
-          iosBackdropMaterial="thin"
-          androidElevation={3}
+        {/* Keep the editor mounted in the same slot as controls shift between 1-row pill and 2-row card. */}
+        <View
           style={{
-            flex: 1,
             minWidth: 0,
-            minHeight: 44,
-            boxSizing: "border-box",
-            flexDirection: "column",
-            gap: space.xs,
-            paddingLeft: space.lg,
-            paddingRight: space.chip,
-            paddingVertical: space.chip,
-            borderRadius: 22,
-            borderCurve: "continuous",
-            ...(props.dragging
-              ? {
-                  borderWidth: 1,
-                  borderColor: palette().accent,
-                  backgroundColor: palette().accentSoft,
-                }
-              : {}),
-            ...mobileSpringTransition("transform, border-color, background-color", "control"),
+            gridRow: 1,
+            gridColumn: pillExpanded() ? "1 / 4" : 2,
+            alignSelf: pillExpanded() ? "stretch" : "center",
+            justifyContent: "center",
+            gap: pillExpanded() ? space.xs : 0,
+            paddingHorizontal: pillExpanded() ? 4 : 0,
           }}
-          focusVisibleStyle={{ borderColor: props.dragging ? palette().accent : palette().borderStrong }}
         >
           {props.contextBar}
           {props.attachmentStrip}
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "flex-end",
-              gap: space.xs,
-              minWidth: 0,
-            }}
-          >
-            <If when={!props.leadingExternal}>
-              <View style={{ flexShrink: 0, flexDirection: "row", alignItems: "center" }}>
-                {props.startActions}
-              </View>
-            </If>
-            <View
-              style={{
-                flex: 1,
-                minWidth: 0,
-                minHeight: 32,
-                justifyContent: "center",
-                paddingVertical: 3,
-              }}
-            >
-              {props.editor}
-            </View>
-            <View style={{ flexShrink: 0, flexDirection: "row", alignItems: "center", justifyContent: "flex-end" }}>
-              {props.endActions}
-            </View>
-          </View>
-        </MobileSurface>
-      </View>
+          {props.editor}
+        </View>
+        <View
+          style={{
+            gridRow: pillExpanded() ? 2 : 1,
+            gridColumn: 1,
+            justifySelf: "start",
+            flexDirection: "row",
+            alignItems: "center",
+          }}
+        >
+          {props.startActions}
+        </View>
+        <View
+          style={{
+            gridRow: pillExpanded() ? 2 : 1,
+            gridColumn: 3,
+            justifySelf: "end",
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "flex-end",
+          }}
+        >
+          {props.endActions}
+        </View>
+      </MobileSurface>
     </If>
   );
 }

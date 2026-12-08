@@ -11,7 +11,7 @@
 //   stays on its native ArkUI blur path instead of promoting the tree to offscreen
 //   Scene readback planes) + continuous squircle geometry + subtle ambient elevation.
 
-import { View, type BackdropMaterial, type JSX, type StyleProp, type ViewRef, type ViewStyle } from "nsh";
+import { View, type BackdropMaterial, type JSX, type StyleProp, type ViewProps, type ViewRef, type ViewStyle } from "nsh";
 import { elevationShadow, palette } from "../theme";
 import {
   iosLiquidGlassAvailable,
@@ -44,7 +44,12 @@ export interface MobileSurfaceProps {
   accessibilityLabel?: string;
   accessibilityRole?: "button" | "dialog" | "navigation" | "none";
   testID?: string;
+  tooltip?: string | JSX.Element;
+  hitSlop?: ViewProps["hitSlop"];
   onPress?: () => void;
+  onTouchStartCapture?: () => void;
+  onTouchEndCapture?: () => void;
+  onTouchCancelCapture?: () => void;
   activeStyle?: StyleProp<ViewStyle>;
   hoverStyle?: StyleProp<ViewStyle>;
   focusVisibleStyle?: StyleProp<ViewStyle>;
@@ -163,7 +168,12 @@ export function MobileSurface(props: MobileSurfaceProps): JSX.Element {
       role={props.accessibilityRole}
       accessibilityLabel={props.accessibilityLabel}
       testID={props.testID}
+      tooltip={props.tooltip}
+      hitSlop={props.hitSlop}
       onPress={props.onPress}
+      onTouchStartCapture={props.onTouchStartCapture}
+      onTouchEndCapture={props.onTouchEndCapture}
+      onTouchCancelCapture={props.onTouchCancelCapture}
       activeStyle={props.activeStyle}
       hoverStyle={props.hoverStyle}
       focusVisibleStyle={props.focusVisibleStyle}

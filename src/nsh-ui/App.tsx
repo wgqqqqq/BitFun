@@ -350,6 +350,7 @@ import { MobileNavDrawer } from "./src/mobile/MobileNavDrawer";
 import { MobileInTreeSheet } from "./src/mobile/MobileSheet";
 import { MobileSurface } from "./src/mobile/MobileSurface";
 import {
+  mobileAndroidRipple,
   mobileSpringProfile,
   mobileSpringTransition,
 } from "./src/mobile/mobilePlatform";
@@ -2166,16 +2167,55 @@ function AuxPane(props: { captionInset?: () => number } = {}) {
           />
         </>
       </If>
-      <IconButton
-        icon={closeIcon()}
-        size={compactShell() ? "md" : "xs"}
-        iconSize={compactShell() ? 18 : undefined}
-        testID={!compactShell() && auxPaneOpen() && activeScene() === "sessions" ? "session-tools-toggle" : undefined}
-        accessibilityLabel="aux-close"
-        tooltip={<TooltipBubble text={tr("nav.closeAuxPane")} shortcut={shortcutLabelFor("panel.toggleRight")} />}
-        style={compactShell() ? { width: layout.touchTarget, height: layout.touchTarget, borderRadius: radii.pill } : undefined}
-        onPress={toggleAuxPane}
-      />
+      <If
+        when={compactShell()}
+        else={
+          <IconButton
+            icon={closeIcon()}
+            size="xs"
+            testID={auxPaneOpen() && activeScene() === "sessions" ? "session-tools-toggle" : undefined}
+            accessibilityLabel="aux-close"
+            tooltip={<TooltipBubble text={tr("nav.closeAuxPane")} shortcut={shortcutLabelFor("panel.toggleRight")} />}
+            onPress={toggleAuxPane}
+          />
+        }
+      >
+        <View
+          role="button"
+          accessibilityLabel="aux-close"
+          android={{ ripple: mobileAndroidRipple({ borderless: true }) }}
+          onPress={() => {
+            mobileHaptics.selection();
+            toggleAuxPane();
+          }}
+          activeStyle={tactileActiveStyle(mobileSpringProfile().pressScale)}
+          focusVisibleStyle={focusRingStyle()}
+          style={{
+            width: layout.touchTarget,
+            height: layout.touchTarget,
+            borderRadius: radii.pill,
+            alignItems: "center",
+            justifyContent: "center",
+            cursor: "pointer",
+            userSelect: "none",
+            ...mobileSpringTransition("transform, opacity", "control"),
+          }}
+        >
+          <View
+            style={{
+              width: 34,
+              height: 34,
+              borderRadius: 17,
+              borderCurve: "continuous",
+              backgroundColor: palette().surfaceSubtle,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Icon name="close" size={16} color={palette().textSecondary} />
+          </View>
+        </View>
+      </If>
     </View>
   );
   const auxTabDirection = createDirectionTracker(

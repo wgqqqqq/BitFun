@@ -37,6 +37,9 @@ import {
   subscribeSideQuestionEvents,
 } from "../btwStore";
 import { formatCount, formatPlural, type ToolCallView } from "../format";
+import { mobileSpringProfile, mobileSpringTransition } from "../mobile/mobilePlatform";
+import { mobileHaptics } from "../mobile/mobileState";
+import { MobileSurface } from "../mobile/MobileSurface";
 import {
   clearSessionGoal,
   goalBusy,
@@ -402,24 +405,61 @@ function backgroundStatusWord(command: BackgroundCommand): string {
 export function BackgroundCommandsButton(): JSX.Element {
   const running = computed(() => runningBackgroundCommands().length);
   const description = () => formatPlural(running(), "background.runningOne", "background.runningOther");
+  const openCommands = () => {
+    const target = goalTarget();
+    if (!target) return;
+    if (compactLayout()) mobileHaptics.selection();
+    void loadBackgroundCommands(target);
+    backgroundListOpen.set(true);
+  };
   return (
     <If when={Boolean(activeSessionId()) && running() > 0}>
-      <Button
-        testID="background-commands-button"
-        leadingIcon="terminal"
-        label={formatCount(running())}
-        tooltip={description()}
-        accessibilityLabel={description()}
-        variant="secondary"
-        size={compactLayout() ? "sm" : "xs"}
-        style={compactLayout() ? { minWidth: layout.touchTarget, height: layout.touchTarget } : undefined}
-        onPress={() => {
-          const target = goalTarget();
-          if (!target) return;
-          void loadBackgroundCommands(target);
-          backgroundListOpen.set(true);
-        }}
-      />
+      <If
+        when={compactLayout()}
+        else={
+          <Button
+            testID="background-commands-button"
+            leadingIcon="terminal"
+            label={formatCount(running())}
+            tooltip={description()}
+            accessibilityLabel={description()}
+            variant="secondary"
+            size="xs"
+            onPress={openCommands}
+          />
+        }
+      >
+        <MobileSurface
+          role="glassCapsule"
+          testID="background-commands-button"
+          accessibilityRole="button"
+          accessibilityLabel={description()}
+          tooltip={description()}
+          ripple
+          onPress={openCommands}
+          activeStyle={tactileActiveStyle(mobileSpringProfile().pressScale)}
+          focusVisibleStyle={focusRingStyle()}
+          style={{
+            minWidth: layout.touchTarget,
+            height: layout.touchTarget,
+            paddingHorizontal: space.md,
+            borderRadius: 22,
+            borderCurve: "continuous",
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: space.xs,
+            cursor: "pointer",
+            userSelect: "none",
+            ...mobileSpringTransition("transform, opacity", "control"),
+          }}
+        >
+          <Icon name="terminal" size={15} color={palette().text} />
+          <Text style={{ ...textStyle("caption", { color: palette().text, tabular: true }), fontWeight: "600" }}>
+            {formatCount(running())}
+          </Text>
+        </MobileSurface>
+      </If>
     </If>
   );
 }
