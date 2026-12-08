@@ -1,10 +1,10 @@
-import { View, type JSX, type ViewRef } from "nsh";
+import { effect, untracked, View, type JSX, type ViewRef } from "nsh";
 import { ChatComposer as SharedChatComposer } from "../../../../design-system/packages/nsh-ui/src/flowChat";
 import { designTokens } from "../generated/designTokens";
 import { MobileSurface } from "../mobile/MobileSurface";
 import { mobileSpringTransition } from "../mobile/mobilePlatform";
 import { designControlColors, elevationShadow, palette, radii, space } from "../theme";
-import { MOTION_DURATION, paintTransition } from "./motion";
+import { MOTION_DURATION, animateLayout, isHeadlessMotionSync, paintTransition } from "./motion";
 import { phoneGlassStyle } from "./phone/PhoneMaterial";
 import { nativeIOSPhone } from "./phone/phoneTokens";
 
@@ -27,6 +27,16 @@ export function ChatComposer(props: {
 }) {
   const glass = nativeIOSPhone();
   const pillExpanded = () => Boolean(props.expanded || props.contextBar != null);
+  let lastExpanded = untracked(pillExpanded);
+  effect(() => {
+    const next = pillExpanded();
+    if (next !== lastExpanded) {
+      lastExpanded = next;
+      if (props.pill && !isHeadlessMotionSync()) {
+        animateLayout(undefined, "spring");
+      }
+    }
+  });
   return (
     <If
       when={Boolean(props.pill)}

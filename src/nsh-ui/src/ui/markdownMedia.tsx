@@ -20,7 +20,7 @@
 //   so embedded videos and audio render natively with `<Video>` and degrade
 //   clearly when oversized or unreachable.
 
-import { effect, Image, openUrl, signal, Text, untracked, Video, View } from "nsh";
+import { cleanup, effect, Image, openUrl, signal, Text, untracked, Video, View, type ViewRef } from "nsh";
 import type { TextViewImage } from "nsh/base";
 import { readFileContent } from "../api";
 import { BoundedLruCache } from "../boundedCache";
@@ -40,7 +40,7 @@ import {
 import { activeWorkspace, activeWorkspaceId, activeWorkspaceRoot, deviceContext, openInAuxPane } from "../state";
 import { layout, palette, radii, space, textStyle } from "../theme";
 import { Icon } from "./icons";
-import { openImageLightbox } from "./ImageLightbox";
+import { openImageLightboxFromRef } from "./ImageLightbox";
 import { Button } from "./primitives";
 
 export const MARKDOWN_MEDIA_EXTENSION = {
@@ -613,7 +613,18 @@ function ImageFallbackChip(props: { label: string; failed: boolean }) {
  * remote workspace, `data:`, or `https://`) with intrinsic aspect-ratio sizing
  * so it never collapses to 0px and degrades cleanly on load errors.
  */
+const markdownImageRefs = new Map<string, ViewRef>();
+
 export function MarkdownImageView(props: MarkdownImageViewProps) {
+  let boundRef: ViewRef | null = null;
+  const srcKey = () => props.image.src;
+  cleanup(() => {
+    const key = srcKey();
+    if (boundRef && markdownImageRefs.get(key) === boundRef) {
+      markdownImageRefs.delete(key);
+    }
+    boundRef = null;
+  });
   const remote = () => props.isRemote ?? isRemoteWorkspace(activeWorkspace());
   const root = () => props.workspaceRoot ?? activeWorkspaceRoot();
   const target = () =>
@@ -736,27 +747,37 @@ export function MarkdownImageView(props: MarkdownImageViewProps) {
       else={<ImageFallbackChip label={displayName()} failed={isFailed()} />}
     >
       {src => (
-        <Image
-          src={src()}
-          accessibilityLabel={displayName()}
-          onLoad={event => {
-            const w = event.size?.width ?? 0;
-            const h = event.size?.height ?? 0;
-            if (w > 0 && h > 0) {
-              const dims = { width: w, height: h };
-              if (!src().startsWith("data:")) remoteImageSizeCache.set(src(), dims);
-              natural.set(dims);
-            }
+        <View
+          ref={node => {
+            const key = srcKey();
+            if (boundRef && markdownImageRefs.get(key) === boundRef) markdownImageRefs.delete(key);
+            boundRef = node;
+            if (node) markdownImageRefs.set(key, node);
           }}
-          onError={() => loadFailed.set(true)}
-          style={{
-            width: box().width,
-            height: box().height,
-            maxWidth: "100%",
-            objectFit: "contain",
-            borderRadius: radii.sm,
-          }}
-        />
+          style={{ maxWidth: "100%" }}
+        >
+          <Image
+            src={src()}
+            accessibilityLabel={displayName()}
+            onLoad={event => {
+              const w = event.size?.width ?? 0;
+              const h = event.size?.height ?? 0;
+              if (w > 0 && h > 0) {
+                const dims = { width: w, height: h };
+                if (!src().startsWith("data:")) remoteImageSizeCache.set(src(), dims);
+                natural.set(dims);
+              }
+            }}
+            onError={() => loadFailed.set(true)}
+            style={{
+              width: box().width,
+              height: box().height,
+              maxWidth: "100%",
+              objectFit: "contain",
+              borderRadius: radii.sm,
+            }}
+          />
+        </View>
       )}
     </If>
   );
@@ -1111,7 +1132,7 @@ export async function openMarkdownImageInLightbox(
   const title = image.alt || image.title || undefined;
   const resolved = await loadWorkspaceImageDataUrl(image.src, options);
   if (resolved) {
-    openImageLightbox({ src: resolved, title });
+    await openImageLightboxFromRef({ src: resolved, title }, markdownImageRefs.get(image.src));
     return;
   }
   const target = resolveMarkdownMediaTarget(image.src, options);

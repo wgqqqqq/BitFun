@@ -232,7 +232,14 @@ import {
   mobileSpringProfile,
   mobileSpringTransition,
 } from "../mobile/mobilePlatform";
-import { mobileContextSheetOpen, mobileHaptics, mobileNeedsAttentionSessions } from "../mobile/mobileState";
+import {
+  mobileAuxTriggerRef,
+  mobileContextSheetOpen,
+  mobileContextTriggerRef,
+  mobileDrawerTriggerRef,
+  mobileHaptics,
+  mobileNeedsAttentionSessions,
+} from "../mobile/mobileState";
 import {
   loadQuestionMailbox,
   pauseQuestionCountdown,
@@ -545,12 +552,14 @@ import {
   MorphSlot,
   SlidingRowHighlight,
   SmoothDisclosure,
+  createPopupFade,
   enterMotion,
   inlineStateEnterMotion,
   isHeadlessMotionSync,
   liveBlockEnterMotion,
   motionDuration,
   motionReduced,
+  nonUniformStaggerMotion,
   paintTransition,
   popoverEnterMotion,
   popoverOrigin,
@@ -2196,6 +2205,7 @@ function ConversationHeader(props: { paneToRight: () => boolean; auxPaneHosted?:
           {/* Left: Floating Liquid Glass / M3 / ArkUI circular drawer island */}
           <View style={{ position: "relative", flexShrink: 0, zIndex: 2 }}>
             <MobileSurface
+              viewRef={node => mobileDrawerTriggerRef.set(node)}
               role="glassCapsule"
               accessibilityRole="button"
               accessibilityLabel="phone-drawer-toggle"
@@ -2255,6 +2265,7 @@ function ConversationHeader(props: { paneToRight: () => boolean; auxPaneHosted?:
             }}
           >
             <MobileSurface
+              viewRef={node => mobileContextTriggerRef.set(node)}
               role="glassCapsule"
               accessibilityRole="button"
               accessibilityLabel="mobile-context-pill"
@@ -2338,6 +2349,7 @@ function ConversationHeader(props: { paneToRight: () => boolean; auxPaneHosted?:
               }}
             >
               <View
+                ref={node => mobileAuxTriggerRef.set(node)}
                 role="button"
                 testID="session-tools-toggle"
                 accessibilityLabel={toolsLabel()}
@@ -4409,44 +4421,50 @@ function WelcomeStudio(props: {
               }}
             >
               <Each of={starters()} key={item => item.id}>
-                {item => (
-                  <MobileSurface
-                    role="glassCapsule"
-                    accessibilityRole="button"
-                    accessibilityLabel={`mobile-starter-${item().id}`}
-                    ripple
-                    onPress={() => {
-                      mobileHaptics.selection();
-                      composerText.set(item().prompt);
-                      composerInputRef?.focus();
-                    }}
-                    activeStyle={tactileActiveStyle(mobileSpringProfile().pressScale)}
-                    focusVisibleStyle={focusRingStyle()}
-                    style={{
-                      minHeight: 40,
-                      paddingHorizontal: space.md,
-                      paddingVertical: space.xs,
-                      borderRadius: 20,
-                      borderCurve: "continuous",
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: space.chip,
-                      cursor: "pointer",
-                      userSelect: "none",
-                      ...mobileSpringTransition("transform, opacity", "control"),
-                    }}
-                  >
-                    <Icon name={item().icon} size={14} color={palette().accent} />
-                    <Text
-                      style={{
-                        ...textStyle("label", { color: palette().text }),
-                        numberOfLines: 1,
+                {(item, idx) => {
+                  const chipMotion = nonUniformStaggerMotion(idx(), 3, "fadeInUp");
+                  return (
+                    <MobileSurface
+                      role="glassCapsule"
+                      accessibilityRole="button"
+                      accessibilityLabel={`mobile-starter-${item().id}`}
+                      ripple
+                      onPress={() => {
+                        mobileHaptics.selection();
+                        composerText.set(item().prompt);
+                        composerInputRef?.focus();
                       }}
+                      activeStyle={tactileActiveStyle(mobileSpringProfile().pressScale)}
+                      focusVisibleStyle={focusRingStyle()}
+                      style={[
+                        {
+                          minHeight: 40,
+                          paddingHorizontal: space.md,
+                          paddingVertical: space.xs,
+                          borderRadius: 20,
+                          borderCurve: "continuous",
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: space.chip,
+                          cursor: "pointer",
+                          userSelect: "none",
+                          ...mobileSpringTransition("transform, opacity", "control"),
+                        },
+                        chipMotion.style,
+                      ]}
                     >
-                      {item().title}
-                    </Text>
-                  </MobileSurface>
-                )}
+                      <Icon name={item().icon} size={14} color={palette().accent} />
+                      <Text
+                        style={{
+                          ...textStyle("label", { color: palette().text }),
+                          numberOfLines: 1,
+                        }}
+                      >
+                        {item().title}
+                      </Text>
+                    </MobileSurface>
+                  );
+                }}
               </Each>
             </View>
           </If>
@@ -4505,24 +4523,39 @@ function DesktopWelcome() {
   </View>;
 }
 
-/** Subtle elevated floating circular scroll-to-bottom control. */
-function LatestPill(props?: { onPress?: () => void; accessibilityLabel?: string }) {
-  const motion = enterMotion("fadeInUp", MOTION_DURATION.fast);
+/** Subtle elevated floating circular scroll-to-bottom control with bidirectional enter/exit motion. */
+function LatestPill(props: { visible: () => boolean; onPress?: () => void; accessibilityLabel?: string }) {
+  const fade = createPopupFade(
+    props.visible,
+    () => (compactLayout() ? 260 : 180),
+    () => (isHeadlessMotionSync() ? 0 : 180),
+    MOTION_EASE_DRAWER_BEZIER,
+  );
+  const shown = () => (isHeadlessMotionSync() ? props.visible() : fade.present());
   const activate = () => {
     if (compactLayout()) mobileHaptics.selection();
-    (props?.onPress ?? jumpToTranscriptEndSmooth)();
+    (props.onPress ?? jumpToTranscriptEndSmooth)();
   };
+  const pillTransform = (): ViewStyle["transform"] | undefined => {
+    if (motionReduced() || isHeadlessMotionSync()) return undefined;
+    return [
+      { translateY: fade.opacity.interpolate({ inputRange: [0, 1], outputRange: [10, 0], extrapolate: "clamp" }) },
+      { scale: fade.opacity.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1], extrapolate: "clamp" }) },
+    ];
+  };
+  const pillOpacity = () => (isHeadlessMotionSync() ? 1 : fade.opacity);
+
   return (
-    <If
-      when={compactLayout()}
-      else={
-        <View
-          role="button"
-          accessibilityLabel={props?.accessibilityLabel ?? "Latest"}
-          tooltip={resolveTooltip(tr("sessions.latest"))}
-          onPress={activate}
-          style={[
-            {
+    <If when={shown()}>
+      <If
+        when={compactLayout()}
+        else={
+          <View
+            role="button"
+            accessibilityLabel={props.accessibilityLabel ?? "Latest"}
+            tooltip={resolveTooltip(tr("sessions.latest"))}
+            onPress={activate}
+            style={{
               position: "absolute",
               bottom: space.sm,
               alignSelf: "center",
@@ -4539,31 +4572,31 @@ function LatestPill(props?: { onPress?: () => void; accessibilityLabel?: string 
               transformOrigin: "bottom center",
               cursor: "pointer",
               userSelect: "none",
+              opacity: pillOpacity(),
+              transform: pillTransform(),
+              pointerEvents: props.visible() ? "auto" : "none",
               ...pressTransition(MOTION_DURATION.fast),
-            },
-            motion.style,
-          ]}
-          hoverStyle={{ backgroundColor: palette().panelHover }}
-          activeStyle={tactileActiveStyle(0.95)}
+            }}
+            hoverStyle={{ backgroundColor: palette().panelHover }}
+            activeStyle={tactileActiveStyle(0.95)}
+            focusVisibleStyle={focusRingStyle()}
+          >
+            <Icon name="arrow-down" size={14} color={palette().text} />
+          </View>
+        }
+      >
+        <MobileSurface
+          role="glassCapsule"
+          accessibilityRole="button"
+          accessibilityLabel={props.accessibilityLabel ?? "Latest"}
+          tooltip={resolveTooltip(tr("sessions.latest"))}
+          hitSlop={touchSlop(40)}
+          ripple
+          rippleBorderless
+          onPress={activate}
+          activeStyle={tactileActiveStyle(mobileSpringProfile().pressScale)}
           focusVisibleStyle={focusRingStyle()}
-        >
-          <Icon name="arrow-down" size={14} color={palette().text} />
-        </View>
-      }
-    >
-      <MobileSurface
-        role="glassCapsule"
-        accessibilityRole="button"
-        accessibilityLabel={props?.accessibilityLabel ?? "Latest"}
-        tooltip={resolveTooltip(tr("sessions.latest"))}
-        hitSlop={touchSlop(40)}
-        ripple
-        rippleBorderless
-        onPress={activate}
-        activeStyle={tactileActiveStyle(mobileSpringProfile().pressScale)}
-        focusVisibleStyle={focusRingStyle()}
-        style={[
-          {
+          style={{
             position: "absolute",
             bottom: space.sm,
             alignSelf: "center",
@@ -4576,13 +4609,15 @@ function LatestPill(props?: { onPress?: () => void; accessibilityLabel?: string 
             transformOrigin: "bottom center",
             cursor: "pointer",
             userSelect: "none",
+            opacity: pillOpacity(),
+            transform: pillTransform(),
+            pointerEvents: props.visible() ? "auto" : "none",
             ...mobileSpringTransition("transform, opacity", "control"),
-          },
-          motion.style,
-        ]}
-      >
-        <Icon name="arrow-down" size={17} color={palette().text} />
-      </MobileSurface>
+          }}
+        >
+          <Icon name="arrow-down" size={17} color={palette().text} />
+        </MobileSurface>
+      </If>
     </If>
   );
 }
@@ -5730,12 +5765,11 @@ function SessionTranscriptList(props: SessionTranscriptListProps) {
             />
           </If>
 
-          <If when={stage() === "settled" && !props.scrollController.following()}>
-            <LatestPill
-              accessibilityLabel={props.latestAccessibilityLabel}
-              onPress={props.onJumpLatest}
-            />
-          </If>
+          <LatestPill
+            visible={() => stage() === "settled" && !props.scrollController.following()}
+            accessibilityLabel={props.latestAccessibilityLabel}
+            onPress={props.onJumpLatest}
+          />
         </If>
       </View>
     </View>

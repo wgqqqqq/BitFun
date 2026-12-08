@@ -166,3 +166,52 @@ test("medium-width OverlaySidebarDrawer and AuxPaneSheet open, dismiss, and reop
   await app.press("id:session-tools-toggle");
   await app.waitFor("aux-pane-sheet");
 });
+
+test("mobile drawer, Android bottom sheet, GPU multi-detent aux sheet, and Reduce Motion handle rapid interruption", async () => {
+  const ANDROID_PHONE = { width: 390, height: 844, platform: "android" as const };
+  const backend = createBackend();
+  const androidApp = await open("../App.tsx", { ...ANDROID_PHONE, host: { handlers: backend.handlers } });
+  await androidApp.waitFor("phone-drawer-toggle");
+
+  // Rapid drawer open -> scrim close -> reopen -> launch Global Search from drawer pill.
+  await androidApp.press("phone-drawer-toggle");
+  await androidApp.waitFor("mobile-nav-drawer");
+  await androidApp.press("mobile-drawer-scrim");
+  await androidApp.waitUntil(() => !androidApp.shows("mobile-nav-drawer"));
+  await androidApp.press("phone-drawer-toggle");
+  await androidApp.waitFor("mobile-drawer-search");
+  await androidApp.press("mobile-drawer-search");
+  await androidApp.waitFor("global-search-dialog");
+  await androidApp.keyboard.press("escape");
+  await androidApp.waitFor("global-search-dialog", { state: "gone" });
+
+  // Android MobileContextSheet (createSheetMotion bottom sheet) opens, closes, and reopens cleanly.
+  await androidApp.press("mobile-context-pill");
+  await androidApp.waitFor("mobile-context-sheet");
+  await androidApp.press("mobile-context-close");
+  await androidApp.waitUntil(() => !androidApp.shows("mobile-context-sheet"));
+
+  // MobileInTreeSheet pure GPU multi-detent toggles between medium/large and closes cleanly.
+  await androidApp.press("id:session-tools-toggle");
+  await androidApp.waitFor("aux-pane-sheet");
+  await androidApp.press("aux-pane-detent-toggle");
+  await androidApp.press("aux-pane-detent-toggle");
+  await androidApp.press("aux-close");
+  await androidApp.waitUntil(() => !androidApp.shows("aux-pane-sheet"));
+
+  // Phone surfaces remain fully operable with Reduce Motion enabled.
+  const reducedPhone = await open("../App.tsx", {
+    ...PHONE,
+    reducedMotion: true,
+    host: { handlers: createBackend().handlers },
+  });
+  await reducedPhone.waitFor("phone-drawer-toggle");
+  await reducedPhone.press("phone-drawer-toggle");
+  await reducedPhone.waitFor("mobile-nav-drawer");
+  await reducedPhone.press("mobile-drawer-scrim");
+  await reducedPhone.waitUntil(() => !reducedPhone.shows("mobile-nav-drawer"));
+  await reducedPhone.press("id:session-tools-toggle");
+  await reducedPhone.waitFor("aux-pane-sheet");
+  await reducedPhone.press("aux-close");
+  await reducedPhone.waitUntil(() => !reducedPhone.shows("aux-pane-sheet"));
+});

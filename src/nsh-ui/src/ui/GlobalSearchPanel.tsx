@@ -19,6 +19,7 @@ import {
   MOTION_EASE_DRAWER_BEZIER,
   MOTION_EASE_STANDARD_BEZIER,
   REDUCED_MOTION_FADE_MS,
+  animateLayout,
   isHeadlessMotionSync,
   motionDuration,
   motionReduced,
@@ -155,8 +156,8 @@ export function GlobalSearchPanel(props: {
 
   const bodyOpacity = () => {
     if (motionReduced() || searchOrigin().trigger === "keyboard") return 1;
-    // Destination results fade in cleanly past ~42% of the search bar lift.
-    return progress.interpolate({ inputRange: [0, 0.42, 1], outputRange: [0, 0, 1], extrapolate: "clamp" });
+    // Destination results fade in cleanly past ~48% of the search bar lift.
+    return progress.interpolate({ inputRange: [0, 0.48, 1], outputRange: [0, 0, 1], extrapolate: "clamp" });
   };
 
   const closeBtnTransform = (): ViewStyle["transform"] | undefined => {
@@ -288,8 +289,16 @@ function GlobalSearchDialogContent(props: {
     const item = rows.find(entry => entry.id === selected()) ?? rows[0];
     if (item) props.activate(item);
   };
-  const edit = (query: string) => { setSearchQuery(query); reset(); };
-  const chooseScope = (next: SearchScope) => { setSearchScope(next); reset(); };
+  const edit = (query: string) => {
+    if (compactLayout() && !isHeadlessMotionSync()) animateLayout(undefined, "easeInEaseOut");
+    setSearchQuery(query);
+    reset();
+  };
+  const chooseScope = (next: SearchScope) => {
+    if (compactLayout() && !isHeadlessMotionSync()) animateLayout(undefined, "easeInEaseOut");
+    setSearchScope(next);
+    reset();
+  };
   const emptyLabel = () => effectiveSearchScope() === "content" && searchText().length < 2
     ? tr("search.typeForContent") : tr("search.noMatches");
   const horizontalInset = () => compactLayout() ? space.md : metrics.padding;

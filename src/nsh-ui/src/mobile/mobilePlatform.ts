@@ -5,7 +5,7 @@
 
 import { platform, shadersAvailable, signal, type ViewStyle } from "nsh";
 import { palette } from "../theme";
-import { isHeadlessMotionSync } from "../ui/motion";
+import { MOTION_EASE_STANDARD, REDUCED_MOTION_FADE_MS, isHeadlessMotionSync, motionReduced } from "../ui/motion";
 
 export type MobilePlatformProfile = "ios" | "android" | "harmony" | "generic";
 
@@ -121,15 +121,47 @@ export function mobileSpringProfile(): MobileSpringProfile {
   }
 }
 
+export interface MobileSpringNumeric {
+  readonly stiffness: number;
+  readonly damping: number;
+  readonly mass: number;
+}
+
+/** Parses the active platform's numeric spring parameters for `Animated.spring`. */
+export function mobileSpringConfig(kind: MobileSpringKind = "control"): MobileSpringNumeric {
+  const raw = mobileSpringProfile()[kind];
+  const match = raw.match(/spring\(\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/);
+  if (!match) return { stiffness: 360, damping: 34, mass: 1 };
+  return {
+    stiffness: Number(match[1]),
+    damping: Number(match[2]),
+    mass: match[3] ? Number(match[3]) : 1,
+  };
+}
+
 /**
  * Returns GPU-composited transition props backed by NSH's native spring solver
- * (automatically falling back to instant transitions in headless tests).
+ * (automatically falling back to instant transitions in headless tests and
+ * stripping spatial `transform` under system Reduce Motion).
  */
 export function mobileSpringTransition(
   property: string,
   kind: MobileSpringKind = "control",
-): Pick<ViewStyle, "transitionProperty" | "transitionTimingFunction"> {
+): Pick<ViewStyle, "transitionProperty" | "transitionDuration" | "transitionTimingFunction"> {
   if (isHeadlessMotionSync()) return {};
+  if (motionReduced()) {
+    const filtered = property
+      .split(",")
+      .map(part => part.trim())
+      .filter(part => part && part !== "transform")
+      .join(", ");
+    if (!filtered) return {};
+    return {
+      transitionProperty: filtered,
+      transitionDuration: REDUCED_MOTION_FADE_MS,
+      transitionTimingFunction: MOTION_EASE_STANDARD,
+    };
+  }
   return {
     transitionProperty: property,
     transitionTimingFunction: mobileSpringProfile()[kind],

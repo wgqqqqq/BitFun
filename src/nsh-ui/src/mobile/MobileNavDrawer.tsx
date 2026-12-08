@@ -3,7 +3,7 @@
 // Sessions are presented as a calm, borderless time-grouped list (`Needs you`,
 // `Today`, `Yesterday`, `Previous 7 days`, `Older`) with zero desktop indentation.
 
-import { Scroll, Text, View, safeArea, signal, type JSX, type ViewRef } from "nsh";
+import { Scroll, Text, View, effect, safeArea, signal, untracked, type JSX, type ViewRef } from "nsh";
 import { accountDisplay } from "../accountDisplay";
 import {
   SESSION_PAGE,
@@ -13,7 +13,7 @@ import {
   openSessionRow,
   sessionTarget,
 } from "../deviceTree";
-import { openGlobalSearch } from "../globalSearchStore";
+import { openGlobalSearchFromRef } from "../globalSearchStore";
 import { tr, type MessageKey } from "../i18n";
 import { superAgentUi } from "../productGates";
 import { closeSpacePage } from "../spaceViewStore";
@@ -29,7 +29,14 @@ import { newConversation } from "../superagentStore";
 import { SurfaceContext, layout, palette, radii, space, textStyle } from "../theme";
 import { StateMark } from "../ui/fleet";
 import { Icon, type IconName } from "../ui/icons";
-import { MOTION_DURATION, paintTransition, pressTransition, tactileActiveStyle } from "../ui/motion";
+import {
+  MOTION_DURATION,
+  animateLayout,
+  isHeadlessMotionSync,
+  paintTransition,
+  pressTransition,
+  tactileActiveStyle,
+} from "../ui/motion";
 import { DropdownMenu, type DropdownMenuItem } from "../ui/overlays";
 import { IconButton, focusRingStyle } from "../ui/primitives";
 import { sessionMenuItems } from "../ui/sessionActions";
@@ -245,10 +252,22 @@ export interface MobileNavDrawerProps {
   onClose: () => void;
   accountAvatar: JSX.Element;
   cloudHistory?: JSX.Element;
+  searchButtonRef?: (node: ViewRef | null) => void;
 }
 
 export function MobileNavDrawer(props: MobileNavDrawerProps): JSX.Element {
   const loadingMore = signal(false);
+  let searchPillRef: ViewRef | null = null;
+  let lastSessionCount = untracked(() => mobileGroupedSessions().reduce((acc, g) => acc + g.rows.length, 0));
+  effect(() => {
+    const nextCount = mobileGroupedSessions().reduce((acc, g) => acc + g.rows.length, 0);
+    if (nextCount !== lastSessionCount) {
+      lastSessionCount = nextCount;
+      if (!isHeadlessMotionSync()) {
+        animateLayout(undefined, "easeInEaseOut");
+      }
+    }
+  });
   const multiDevice = () => deviceTree().length > 1;
   const totalWorkspaces = () => deviceTree().reduce((acc, node) => acc + node.workspaces.length, 0);
   const multiWorkspace = () => totalWorkspaces() > 1;
@@ -276,6 +295,7 @@ export function MobileNavDrawer(props: MobileNavDrawerProps): JSX.Element {
     if (loadingMore()) return;
     loadingMore.set(true);
     try {
+      if (!isHeadlessMotionSync()) animateLayout(undefined, "easeInEaseOut");
       const pending: Promise<unknown>[] = [];
       for (const node of deviceTree()) {
         for (const ws of node.workspaces) {
@@ -317,14 +337,17 @@ export function MobileNavDrawer(props: MobileNavDrawerProps): JSX.Element {
           }}
         >
           <MobileSurface
+            viewRef={node => {
+              searchPillRef = node;
+              props.searchButtonRef?.(node);
+            }}
             role="glassCapsule"
             accessibilityRole="button"
             accessibilityLabel="mobile-drawer-search"
             ripple
             onPress={() => {
               mobileHaptics.selection();
-              props.onClose();
-              openGlobalSearch();
+              void openGlobalSearchFromRef(searchPillRef).finally(() => props.onClose());
             }}
             activeStyle={tactileActiveStyle(mobileSpringProfile().pressScale)}
             focusVisibleStyle={focusRingStyle("chrome")}

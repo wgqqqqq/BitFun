@@ -1,7 +1,9 @@
 import {
+  Animated,
   cleanup,
   Clipboard,
   computed,
+  createAnimatedValue,
   effect,
   ErrorBoundary,
   keyboardFrame,
@@ -15,6 +17,7 @@ import {
   signal,
   Text,
   View,
+  type CompositeAnimation,
   type JSX,
   type Point,
   type PressEvent,
@@ -268,12 +271,17 @@ import { ImageLightboxHost } from "./src/ui/ImageLightbox";
 import {
   MOTION_DURATION,
   MOTION_EASE_DRAWER,
+  MOTION_EASE_STANDARD_BEZIER,
+  MorphSlot,
+  REDUCED_MOTION_FADE_MS,
   SelectionCapsule,
   SmoothSwap,
   createDirectionTracker,
   createSheetMotion,
   dockedPaneEnterMotion,
   dockedPaneEnterSpec,
+  isHeadlessMotionSync,
+  motionReduced,
   paintTransition,
   pressTransition,
   tactileActiveStyle,
@@ -351,10 +359,17 @@ import { MobileInTreeSheet } from "./src/mobile/MobileSheet";
 import { MobileSurface } from "./src/mobile/MobileSurface";
 import {
   mobileAndroidRipple,
+  mobileSpringConfig,
   mobileSpringProfile,
   mobileSpringTransition,
 } from "./src/mobile/mobilePlatform";
-import { mobileAuxDetent, mobileHaptics, mobileNeedsAttentionSessions } from "./src/mobile/mobileState";
+import {
+  mobileAuxDetent,
+  mobileAuxTriggerRef,
+  mobileDrawerTriggerRef,
+  mobileHaptics,
+  mobileNeedsAttentionSessions,
+} from "./src/mobile/mobileState";
 import { WhiteboardRenderer } from "./src/ui/WhiteboardRenderer";
 import { BrowserPageLayer, BrowserScene } from "./src/scenes/BrowserScene";
 import type { SettingsPageId } from "./src/settingsStore";
@@ -3023,6 +3038,7 @@ function phoneTitle(scene: SceneId): string {
  * and contextual trailing control. A session draws its own ChatGPT-style top bar.
  */
 function PhoneTopBar() {
+  let phoneSearchRef: ViewRef | null = null;
   const isLibrary = () => activeScene() === "library";
   const isOpenBitFun = () => activeScene() === "openbitfun";
   const showDrawerButton = () => isOpenBitFun() || !canGoBack();
@@ -3077,6 +3093,7 @@ function PhoneTopBar() {
         >
           <View style={{ position: "relative" }}>
             <MobileSurface
+              viewRef={node => mobileDrawerTriggerRef.set(node)}
               role="glassCapsule"
               accessibilityRole="button"
               accessibilityLabel="phone-drawer-toggle"
@@ -3119,20 +3136,25 @@ function PhoneTopBar() {
           </View>
         </If>
       </View>
-      <Text
-        role="header"
-        style={{
-          ...textStyle("prose"),
-          fontWeight: "600",
-          flex: 1,
-          minWidth: 0,
-          textAlign: isLibrary() ? "left" : "center",
-          numberOfLines: 1,
-          textOverflow: "ellipsis",
-        }}
+      <MorphSlot
+        morphKey={() => phoneTitle(activeScene())}
+        mode="rise"
+        duration={220}
+        style={{ flex: 1, minWidth: 0 }}
       >
-        {phoneTitle(activeScene())}
-      </Text>
+        <Text
+          role="header"
+          style={{
+            ...textStyle("prose"),
+            fontWeight: "600",
+            textAlign: isLibrary() ? "left" : "center",
+            numberOfLines: 1,
+            textOverflow: "ellipsis",
+          }}
+        >
+          {phoneTitle(activeScene())}
+        </Text>
+      </MorphSlot>
       <View
         style={{
           minWidth: 40,
@@ -3175,6 +3197,7 @@ function PhoneTopBar() {
         </If>
         <If when={!isLibrary() && !isOpenBitFun()}>
           <MobileSurface
+            viewRef={node => { phoneSearchRef = node; }}
             role="glassCapsule"
             accessibilityRole="button"
             accessibilityLabel="phone-search"
@@ -3182,7 +3205,7 @@ function PhoneTopBar() {
             rippleBorderless
             onPress={() => {
               mobileHaptics.selection();
-              openGlobalSearch();
+              void openGlobalSearchFromRef(phoneSearchRef);
             }}
             activeStyle={tactileActiveStyle(mobileSpringProfile().pressScale)}
             focusVisibleStyle={focusRingStyle()}
@@ -3738,27 +3761,165 @@ function StudioApp() {
     return Math.min(316, Math.max(264, Math.round(width * 0.84)));
   });
 
+  // Unified 0..1 driver for the mobile push-over drawer: keeps drawer & scrim mounted
+  // across the entire open/close/drag flight (zero blank gap on close) and supports
+  // 1:1 finger tracking with release-velocity handoff + Reduce Motion 150ms fade.
+  const mobileDrawerPresent = signal(untracked(() => compactShell() && drawerOpen()));
+  const mobileDrawerProgress = createAnimatedValue(untracked(() => (compactShell() && drawerOpen() ? 1 : 0)));
+  let mobileDrawerAnim: CompositeAnimation | null = null;
+  let mobileDrawerDragging = false;
+  let mobileDrawerDragVal = 0;
+  let mobileDrawerReleaseTarget: 0 | 1 | null = null;
+  let mobileDrawerSearchEl: ViewRef | null = null;
+  let prevCompactDrawerOpen = untracked(() => compactShell() && drawerOpen());
+
+  const stopMobileDrawerAnim = () => {
+    mobileDrawerAnim?.stop();
+    mobileDrawerAnim = null;
+  };
+  cleanup(stopMobileDrawerAnim);
+
+  const settleMobileDrawer = (target: 0 | 1, velocityNorm?: number) => {
+    stopMobileDrawerAnim();
+    if (isHeadlessMotionSync()) {
+      mobileDrawerProgress.set(target);
+      if (target === 0) mobileDrawerPresent.set(false);
+      return;
+    }
+    const reduced = motionReduced();
+    mobileDrawerAnim = reduced
+      ? Animated.timing(mobileDrawerProgress, {
+          toValue: target,
+          duration: REDUCED_MOTION_FADE_MS,
+          easing: MOTION_EASE_STANDARD_BEZIER,
+        })
+      : Animated.spring(mobileDrawerProgress, {
+          toValue: target,
+          ...mobileSpringConfig("drawer"),
+          velocity: velocityNorm,
+        });
+    void mobileDrawerAnim.start(({ finished }) => {
+      mobileDrawerAnim = null;
+      if (finished && target === 0 && !drawerOpen() && !mobileDrawerDragging) {
+        mobileDrawerPresent.set(false);
+      }
+    });
+  };
+
+  effect(() => {
+    const active = compactShell();
+    const isOpen = drawerOpen();
+    if (!active) {
+      stopMobileDrawerAnim();
+      mobileDrawerDragging = false;
+      mobileDrawerReleaseTarget = null;
+      mobileDrawerProgress.set(0);
+      mobileDrawerPresent.set(false);
+      prevCompactDrawerOpen = false;
+      return;
+    }
+    const wasOpen = prevCompactDrawerOpen;
+    prevCompactDrawerOpen = isOpen;
+    const expectedTarget: 0 | 1 = isOpen ? 1 : 0;
+    if (mobileDrawerReleaseTarget === expectedTarget) {
+      mobileDrawerReleaseTarget = null;
+    } else if (!mobileDrawerDragging) {
+      if (isOpen) {
+        if (!untracked(mobileDrawerPresent)) {
+          mobileDrawerProgress.set(0);
+          mobileDrawerPresent.set(true);
+        }
+        settleMobileDrawer(1);
+      } else if (untracked(mobileDrawerPresent)) {
+        settleMobileDrawer(0);
+      }
+    }
+    if (isOpen && !wasOpen) {
+      queueMicrotask(() => {
+        if (compactShell() && drawerOpen()) mobileDrawerSearchEl?.focus();
+      });
+    } else if (!isOpen && wasOpen) {
+      queueMicrotask(() => {
+        if (compactShell() && !drawerOpen()) mobileDrawerTriggerRef()?.focus();
+      });
+    }
+  });
+
   const edgeOpenResponder = PanResponder.create({
     onStartShouldSetPanResponder: () => false,
     onMoveShouldSetPanResponder: (_event, gesture) =>
-      compactShell() && !drawerOpen() && !auxPaneOpen() && gesture.dx > 18 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.4,
+      compactShell() && !drawerOpen() && !auxPaneOpen() && gesture.dx > 10 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.3,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: () => {
+      mobileDrawerDragging = true;
+      mobileDrawerDragVal = 0;
+      stopMobileDrawerAnim();
+      mobileDrawerPresent.set(true);
+      mobileDrawerProgress.set(0);
+    },
+    onPanResponderMove: (_event, gesture) => {
+      if (!mobileDrawerDragging) return;
+      const w = Math.max(180, phoneDrawerWidth());
+      const p = Math.max(0, Math.min(1, gesture.dx / w));
+      mobileDrawerDragVal = p;
+      mobileDrawerProgress.set(p);
+    },
     onPanResponderRelease: (_event, gesture) => {
-      if (gesture.dx > 36 || gesture.vx > 0.45) {
+      if (!mobileDrawerDragging) return;
+      mobileDrawerDragging = false;
+      const w = Math.max(180, phoneDrawerWidth());
+      const shouldOpen = mobileDrawerDragVal > 0.32 || gesture.vx > 0.45;
+      const target: 0 | 1 = shouldOpen ? 1 : 0;
+      const vNorm = Math.max(-8, Math.min(8, (gesture.vx * 1000) / w));
+      if (shouldOpen) {
         mobileHaptics.selection();
+        mobileDrawerReleaseTarget = 1;
         drawerOpen.set(true);
       }
+      settleMobileDrawer(target, vNorm);
+    },
+    onPanResponderTerminate: () => {
+      if (!mobileDrawerDragging) return;
+      mobileDrawerDragging = false;
+      settleMobileDrawer(drawerOpen() ? 1 : 0);
     },
   });
 
   const scrimCloseResponder = PanResponder.create({
     onStartShouldSetPanResponder: () => false,
     onMoveShouldSetPanResponder: (_event, gesture) =>
-      compactShell() && drawerOpen() && gesture.dx < -16 && Math.abs(gesture.dx) > Math.abs(gesture.dy),
+      compactShell() && drawerOpen() && gesture.dx < -10 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.2,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: () => {
+      mobileDrawerDragging = true;
+      mobileDrawerDragVal = 1;
+      stopMobileDrawerAnim();
+    },
+    onPanResponderMove: (_event, gesture) => {
+      if (!mobileDrawerDragging) return;
+      const w = Math.max(180, phoneDrawerWidth());
+      const p = Math.max(0, Math.min(1, 1 + gesture.dx / w));
+      mobileDrawerDragVal = p;
+      mobileDrawerProgress.set(p);
+    },
     onPanResponderRelease: (_event, gesture) => {
-      if (gesture.dx < -32 || gesture.vx < -0.45) {
+      if (!mobileDrawerDragging) return;
+      mobileDrawerDragging = false;
+      const w = Math.max(180, phoneDrawerWidth());
+      const shouldClose = mobileDrawerDragVal < 0.68 || gesture.vx < -0.45;
+      const target: 0 | 1 = shouldClose ? 0 : 1;
+      const vNorm = Math.max(-8, Math.min(8, (gesture.vx * 1000) / w));
+      if (shouldClose) {
         mobileHaptics.selection();
+        mobileDrawerReleaseTarget = 0;
         drawerOpen.set(false);
       }
+      settleMobileDrawer(target, vNorm);
+    },
+    onPanResponderTerminate: () => {
+      if (!mobileDrawerDragging) return;
+      mobileDrawerDragging = false;
+      settleMobileDrawer(drawerOpen() ? 1 : 0);
     },
   });
 
@@ -3845,15 +4006,21 @@ function StudioApp() {
         </SurfaceContext.Provider>
       </If>
 
-      {/* ChatGPT-style Mobile Left Drawer sitting underneath the pushed canvas */}
-      <If when={compactShell() && drawerOpen()}>
+      {/* ChatGPT-style Mobile Left Drawer sitting underneath the pushed canvas (stays mounted during close flight) */}
+      <If when={compactShell() && mobileDrawerPresent()}>
         <View
+          accessibilityElementsHidden={!drawerOpen()}
           style={{
             position: "absolute",
             left: 0,
             top: 0,
             bottom: 0,
-            zIndex: 0,
+            zIndex: motionReduced() ? 11 : 0,
+            opacity: motionReduced() ? mobileDrawerProgress : 1,
+            pointerEvents: drawerOpen() ? "auto" : "none",
+            transform: motionReduced()
+              ? undefined
+              : [{ translateX: mobileDrawerProgress.interpolate({ inputRange: [0, 1], outputRange: [-20, 0], extrapolate: "clamp" }) }],
           }}
         >
           <MobileNavDrawer
@@ -3861,6 +4028,7 @@ function StudioApp() {
             onClose={() => drawerOpen.set(false)}
             accountAvatar={<AccountAvatar size={32} />}
             cloudHistory={showCloudHistory() ? <ConversationHistory onOpen={() => drawerOpen.set(false)} /> : undefined}
+            searchButtonRef={node => { mobileDrawerSearchEl = node; }}
           />
         </View>
       </If>
@@ -3873,8 +4041,9 @@ function StudioApp() {
           position: "relative",
           zIndex: 1,
           flexDirection: "row",
-          transform: compactShell() && drawerOpen() ? [{ translateX: phoneDrawerWidth() }] : undefined,
-          ...(compactShell() ? mobileSpringTransition("transform", "drawer") : {}),
+          transform: compactShell() && !motionReduced()
+            ? [{ translateX: mobileDrawerProgress.interpolate({ inputRange: [0, 1], outputRange: [0, phoneDrawerWidth()], extrapolate: "clamp" }) }]
+            : undefined,
         }}
       >
       <WorkbenchCanvas
@@ -4021,8 +4190,8 @@ function StudioApp() {
           />
         </If>
 
-        {/* Dimmed interactive scrim over the pushed canvas while mobile drawer is open */}
-        <If when={compactShell() && drawerOpen()}>
+        {/* Dimmed interactive scrim over the pushed canvas synced to mobileDrawerProgress */}
+        <If when={compactShell() && mobileDrawerPresent()}>
           <View
             role="button"
             accessibilityLabel="mobile-drawer-scrim"
@@ -4039,6 +4208,8 @@ function StudioApp() {
               bottom: 0,
               zIndex: 10,
               backgroundColor: palette().scrimBg,
+              opacity: mobileDrawerProgress,
+              pointerEvents: drawerOpen() ? "auto" : "none",
             }}
           />
         </If>
@@ -4057,6 +4228,7 @@ function StudioApp() {
             mobileHaptics.selection();
             toggleAuxPane();
           }}
+          returnFocusTo={mobileAuxTriggerRef}
           accessibilityLabel="aux-pane-sheet"
         >
           <AuxPane />

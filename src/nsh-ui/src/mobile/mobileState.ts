@@ -1,11 +1,16 @@
 // Shared reactive state and native haptic helpers for the Chat-First mobile shell.
 
-import { computed, platform, signal } from "nsh";
+import { computed, platform, signal, type ViewRef } from "nsh";
 import { Haptics, type HapticImpact, type HapticNotification } from "nsh/mobile";
 import { deviceTree, type DeviceTreeNode, type DeviceTreeSession, type DeviceTreeWorkspace } from "../deviceTree";
 
 /** Opens the unified Device & Workspace context switcher sheet on phone. */
 export const mobileContextSheetOpen = signal(false);
+
+/** Trigger button refs stored so closing mobile drawers/sheets restores accessibility focus. */
+export const mobileDrawerTriggerRef = signal<ViewRef | null>(null);
+export const mobileContextTriggerRef = signal<ViewRef | null>(null);
+export const mobileAuxTriggerRef = signal<ViewRef | null>(null);
 
 /** Multi-detent height of the mobile workspace tools bottom sheet. */
 export type MobileSheetDetent = "medium" | "large";

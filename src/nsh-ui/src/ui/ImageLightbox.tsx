@@ -362,6 +362,7 @@ export interface ImageViewerSurfaceProps {
   onBackdropPress?: () => void;
   onError?: (message: string) => void;
   padding?: number;
+  toolbarOpacity?: AnimatedNode | number;
 }
 
 /** Files docks the controls above the image. Session previews use the floating toolbar. */
@@ -370,6 +371,7 @@ export function ImageViewerSurface(props: ImageViewerSurfaceProps) {
   const stageSize = signal<{ width: number; height: number } | null>(null);
   const loadFailed = signal(false);
   let expandButton: ViewRef | null = null;
+  let stageRef: ViewRef | null = null;
   let mounted = true;
   cleanup(() => { mounted = false; });
 
@@ -426,12 +428,12 @@ export function ImageViewerSurface(props: ImageViewerSurfaceProps) {
     onRotate={() => props.view.rotation.set(((props.view.rotation() + 90) % 360) as ImageRotation)}
     fileName={props.fileName}
     canExport={!loadFailed() && !!props.src()}
-    onExpand={props.fileName && !props.showClose ? () => openImageLightbox({
+    onExpand={props.fileName && !props.showClose ? () => void openImageLightboxFromRef({
       src: props.src(), title: props.fileName, fileName: props.fileName, view: props.view,
       onClose: () => requestAnimationFrame(() => requestAnimationFrame(() => {
         if (mounted && !lightboxImage()) expandButton?.focus();
       })),
-    }) : undefined}
+    }, stageRef) : undefined}
     captureExpandButton={node => { expandButton = node; }}
     showClose={props.showClose}
     onClose={props.onClose}
@@ -472,6 +474,7 @@ export function ImageViewerSurface(props: ImageViewerSurfaceProps) {
       }}
     >
       <View
+        ref={node => { stageRef = node; }}
         accessibilityLabel="image-lightbox-stage"
         onPress={props.onBackdropPress}
         onLayout={event => {
@@ -579,7 +582,11 @@ export function ImageViewerSurface(props: ImageViewerSurfaceProps) {
         </If>
       </View>
 
-      <If when={!props.fileName}>{toolbar()}</If>
+      <If when={!props.fileName}>
+        <View style={props.toolbarOpacity !== undefined ? { opacity: props.toolbarOpacity } : undefined}>
+          {toolbar()}
+        </View>
+      </If>
     </View>
     </View>
   );
@@ -630,7 +637,7 @@ function ImageLightboxView(props: {
     },
     onPanResponderRelease: (_event, state) => {
       dragging = false;
-      const dismiss = Math.abs(state.dy) > 110 || Math.abs(state.vy) > 550;
+      const dismiss = Math.abs(state.dy) > 110 || Math.abs(state.vy) > 0.65;
       if (dismiss) {
         closeImageLightbox();
         return;
@@ -645,7 +652,7 @@ function ImageLightboxView(props: {
         stiffness: 420,
         damping: 36,
         mass: 1,
-        velocity: state.vy,
+        velocity: Math.max(-2400, Math.min(2400, state.vy * 1000)),
       });
       void dragAnim.start();
     },
@@ -682,6 +689,11 @@ function ImageLightboxView(props: {
     return props.progress.interpolate({ inputRange: [0, 0.28, 1], outputRange: [0, 1, 1], extrapolate: "clamp" });
   };
 
+  const toolbarOpacity = () => {
+    if (motionReduced()) return props.progress;
+    return props.progress.interpolate({ inputRange: [0, 0.48, 1], outputRange: [0, 0, 1], extrapolate: "clamp" });
+  };
+
   return (
     <View
       {...panResponder.panHandlers}
@@ -707,6 +719,7 @@ function ImageLightboxView(props: {
         onClose={closeImageLightbox}
         onBackdropPress={closeImageLightbox}
         padding={space.xl}
+        toolbarOpacity={toolbarOpacity()}
       />
     </View>
   );

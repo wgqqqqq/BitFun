@@ -35,7 +35,7 @@ import { InsetGroup, InsetRow, StudioSection } from "../ui/studio";
 import { defaultWorkspaceIcon, workspaceGlyphIcon, workspaceMenuItems } from "../ui/workspaceActions";
 import { mobileAndroidRipple, mobileSpringProfile, mobileSpringTransition } from "./mobilePlatform";
 import { MobileSheet } from "./MobileSheet";
-import { mobileContextSheetOpen, mobileHaptics } from "./mobileState";
+import { mobileContextSheetOpen, mobileContextTriggerRef, mobileHaptics } from "./mobileState";
 
 function MobileWorkspaceRow(props: {
   device: DeviceTreeNode;
@@ -216,6 +216,7 @@ export function MobileContextSheet(): JSX.Element {
       accessibilityLabel="mobile-context-sheet"
       detents={["medium", "large"]}
       maxHeightRatio={0.84}
+      returnFocusTo={mobileContextTriggerRef}
     >
       <View
         style={{
