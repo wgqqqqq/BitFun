@@ -6,6 +6,22 @@
 //! with, the backend's readiness. Event batching for `nextEvents` keeps one
 //! cursor per UI process over the backend's sequence-numbered event stream.
 
+// On HarmonyOS the Stage ability owns the process and the NSH runner
+// loads this crate as a library. Share the desktop binary's ABI client.
+#[cfg(target_env = "ohos")]
+extern crate self as openbitfun_nsh_native;
+#[cfg(target_env = "ohos")]
+#[path = "runner/backend_library.rs"]
+mod backend_library;
+#[cfg(target_env = "ohos")]
+#[path = "runner/bridge.rs"]
+mod bridge;
+#[cfg(target_env = "ohos")]
+#[path = "runner/folder_picker.rs"]
+mod folder_picker;
+#[cfg(target_env = "ohos")]
+mod ohos;
+
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};

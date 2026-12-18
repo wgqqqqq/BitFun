@@ -745,6 +745,14 @@ impl SessionManager {
             login: shell_config_base.login,
         };
 
+        // portable-pty would otherwise ask the Unix password database for
+        // the Stage application uid and default to a Linux /bin/sh.
+        #[cfg(target_env = "ohos")]
+        shell_config
+            .env
+            .entry("SHELL".into())
+            .or_insert_with(|| shell_config.executable.clone());
+
         // Add custom environment
         if let Some(custom_env) = env {
             shell_config.env.extend(custom_env);

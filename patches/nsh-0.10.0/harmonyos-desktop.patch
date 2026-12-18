@@ -1,0 +1,130 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -208,13 +208,13 @@
+ [workspace.dependencies]
+-nsh-core = "0.8"
+-nsh-engine = { version = "0.8", default-features = false }
+-nsh-base = { version = "0.8", default-features = false }
+-nsh-bundler = { version = "0.8", default-features = false }
+-nsh-package = "0.8"
+-nsh-updater = "0.8"
+-nsh-dev = "0.8"
+-nsh-testing = { version = "0.8", default-features = false }
+-nsh-extra = { version = "0.8", default-features = false }
+-nsh-gpu = "0.8"
++nsh-core = "=0.9.0"
++nsh-engine = { version = "=0.9.0", default-features = false }
++nsh-base = { version = "=0.9.0", default-features = false }
++nsh-bundler = { version = "=0.9.0", default-features = false }
++nsh-package = "=0.9.0"
++nsh-updater = "=0.9.0"
++nsh-dev = "=0.9.0"
++nsh-testing = { version = "=0.9.0", default-features = false }
++nsh-extra = { version = "=0.9.0", default-features = false }
++nsh-gpu = "=0.9.0"
+ ash = { version = "0.38", default-features = false, features = ["loaded"] }
+ serde = { version = "1", features = ["derive"] }
+@@ -246,5 +246,5 @@
+ napi-derive-ohos = "1.2"
+ napi-build-ohos = "1.2"
+-ohos-arkui-binding = { version = "0.6.7", default-features = false, features = ["napi", "drawing", "xcomponent", "api-20"] }
++ohos-arkui-binding = { version = "=0.6.7", default-features = false, features = ["napi", "drawing", "xcomponent", "api-20"] }
+ ohos-accessibility-binding = { version = "0.2.1", default-features = false, features = ["api-20"] }
+ ohos-display-binding = { version = "0.2.1", default-features = false, features = ["api-20"] }
+--- a/arkts/src/main/ets/features/NativeEditors.ets
++++ b/arkts/src/main/ets/features/NativeEditors.ets
+@@ -1948,6 +1948,14 @@
+       this.imeCursorKey = "";
+       this.revealCaret = true;
+       this.scheduleSize();
++    } else if (command.kind === "commit-composition") {
++      if (this.preview.length > 0) {
++        if (this.settings.multiline && !this.settings.secure) {
++          this.area.stopEditing();
++        } else {
++          this.line.stopEditing();
++        }
++      }
+     } else if (command.kind === "insert") {
+       this.insertText(command.text ?? "", true);
+     } else if (command.kind === "paste-insert") {
+--- a/src/input/editor.rs
++++ b/src/input/editor.rs
+@@ -769,7 +769,7 @@
+         .transpose()?;
+         Ok(())
+     }
+-    fn command(&self, kind: &str, start: u32, end: u32) {
++    pub(crate) fn command(&self, kind: &str, start: u32, end: u32) {
+         if let Some(owner) = self.owner.upgrade().filter(|_| !self.closed.get())
+             && let Some(target_id) = self.target_id()
+         {
+--- a/src/input/events.rs
++++ b/src/input/events.rs
+@@ -1746,13 +1746,14 @@
+         .iter()
+         .map(|node| ContextMenuHop {
+             listens: node.interaction.mask().contains(EventKind::ContextMenu),
++            press_outside: node.interaction.mask().contains(EventKind::PressOutside),
+             field: node.kind == nsh_core::ViewKind::Input,
+             selectable_text: node.selectable(),
+             selectable_view: node.interaction.selectable_view(),
+         })
+         .collect();
+     match context_menu_target(&hops) {
+-        Some(ContextMenuTarget::Listener(index)) => {
++        Some(ContextMenuTarget::Listener(index) | ContextMenuTarget::Dismiss(index)) => {
+             let node = &views[index];
+             let (lx, ly) = if node.id == root.id {
+                 (x, y)
+--- a/src/render/mount.rs
++++ b/src/render/mount.rs
+@@ -1106,7 +1106,7 @@
+             tray_title_text, wire_request,
+         };
+         use nsh_core::desktop::DesktopCommand;
+-        if id != nsh_core::ROOT_ID {
++        if id != nsh_core::ROOT_ID && !matches!(command, DesktopCommand::ClosePopupMenu) {
+             if self.desktop.hosted_main_window == Some(id) {
+                 match command {
+                     DesktopCommand::SetAttributes(attrs) => {
+@@ -1312,6 +1312,12 @@
+                     y: pos.map(|p| p.1),
+                     items: wire_items,
+                 })?;
++            }
++            DesktopCommand::ClosePopupMenu => {
++                if self.desktop.popup_open {
++                    self.desktop.popup_open = false;
++                    self.host.desktop_command(&WireCommand::ClosePopupMenu)?;
++                }
+             }
+             DesktopCommand::SetTray(Some(tray)) => {
+                 let items = serialize_menu_items(&tray.menu, &self.desktop.labels);
+@@ -3329,6 +3335,11 @@
+                                 && let Some(input) = self.node(id)?.input.borrow().as_ref()
+                             {
+                                 input.selection(start, end)?;
++                            }
++                        }
++                        Command::CommitComposition => {
++                            if let Some(input) = self.node(id)?.input.borrow().as_ref() {
++                                input.command("commit-composition", 0, 0);
+                             }
+                         }
+                         Command::InsertText(text) => {
+--- a/src/services/desktop/core.rs
++++ b/src/services/desktop/core.rs
+@@ -879,10 +879,8 @@
+     options: &MainWindowOptions,
+     kept: Option<WindowPlacement>,
+ ) -> Option<WireCommand> {
+-    // HarmonyOS EntryAbility renders directly in its main window rather than a
+-    // hidden host window, so only minimize when the app explicitly requests
+-    // `defaultVisible: false`.
+-    let visible = (options.default_visible == Some(false)).then_some(false);
++    // The first declared Window uses the visible EntryAbility surface.
++    let visible = None;
+     let title_bar_hidden = options.attributes.frame == Some(WindowFrameStyle::None)
+         || options
+             .attributes

@@ -381,10 +381,12 @@ export function stampDevAppIdentity(appDir, rootDir = root, platform = process.p
 }
 
 /** Build the native UI for the target OS, including the notices for its font assets. */
-export function buildNativeUi({ nshOut, target, release = false, force = false, env = process.env }) {
-  const nshEnv = resolveNshEnvironment(env);
-  const nshVersion = readNshVersion(nshEnv);
-  pruneStaleNshRustCaches({ repoRoot: root, nshVersion, apps: ["src/apps/desktop-nsh"], env: nshEnv });
+export function buildNativeUi({ nshOut, target, release = false, force = false, env = process.env, binary = "nsh" }) {
+  const nshEnv = binary === "nsh" ? resolveNshEnvironment(env) : env;
+  const nshVersion = readNshVersion(nshEnv, binary);
+  if (binary === "nsh") {
+    pruneStaleNshRustCaches({ repoRoot: root, nshVersion, apps: ["src/apps/desktop-nsh"], env: nshEnv });
+  }
   prepareWhiteboardRendererAsset();
   const { fingerprint, apple } = computeNativeUiFingerprint({ rootDir: root, target, release, nshVersion });
   const plan = planNativeUiBuild({ nshOut, fingerprint, apple, force });
@@ -397,7 +399,7 @@ export function buildNativeUi({ nshOut, target, release = false, force = false, 
   rmSync(nshOut, { recursive: true, force: true });
   const app = "src/apps/desktop-nsh";
   const entry = apple ? app : `${app}/BundledFontsApp.tsx`;
-  run("nsh", ["build", entry, ...(release ? ["--release"] : []), "--out", relative(root, nshOut)], { env: nshEnv });
+  run(binary, ["build", entry, ...(release ? ["--release"] : []), "--out", relative(root, nshOut)], { env: nshEnv });
   finalizeNativeUiBuild({ nshOut, app, apple, fingerprint, nshVersion });
   return { built: true, reason: plan.reason };
 }

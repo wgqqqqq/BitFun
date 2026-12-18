@@ -11,6 +11,7 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use openbitfun_nsh_native::BoxFuture;
 use std::io::Write;
 use std::path::Path;
+#[cfg(not(target_env = "ohos"))]
 use std::sync::atomic::{AtomicU64, Ordering};
 
 #[derive(Default, serde::Deserialize)]
@@ -129,6 +130,7 @@ async fn save_file(title: String, file_name: String, bytes: Vec<u8>) -> Result<b
 }
 
 fn write_selected_document(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    #[cfg(not(target_env = "ohos"))]
     static NEXT_EXPORT: AtomicU64 = AtomicU64::new(0);
     if !path.is_absolute() || path.file_name().is_none() {
         return Err(std::io::Error::new(
@@ -136,23 +138,36 @@ fn write_selected_document(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
             "Invalid selected path",
         ));
     }
-    // Write beside the chosen file and replace it only after the new bytes are complete.
-    let temporary = path.with_file_name(format!(
-        ".openbitfun-export-{}-{}.tmp",
-        std::process::id(),
-        NEXT_EXPORT.fetch_add(1, Ordering::Relaxed),
-    ));
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&temporary)?;
-    let result = file.write_all(bytes).and_then(|()| file.sync_all());
-    drop(file);
-    let result = result.and_then(|()| std::fs::rename(&temporary, path));
-    if result.is_err() {
-        let _ = std::fs::remove_file(&temporary);
+    #[cfg(target_env = "ohos")]
+    {
+        // The system picker grants access only to the selected document.
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .truncate(true)
+            .open(path)?;
+        file.write_all(bytes)?;
+        file.sync_all()
     }
-    result
+    #[cfg(not(target_env = "ohos"))]
+    {
+        // Write beside the chosen file and replace it only after the new bytes are complete.
+        let temporary = path.with_file_name(format!(
+            ".openbitfun-export-{}-{}.tmp",
+            std::process::id(),
+            NEXT_EXPORT.fetch_add(1, Ordering::Relaxed),
+        ));
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary)?;
+        let result = file.write_all(bytes).and_then(|()| file.sync_all());
+        drop(file);
+        let result = result.and_then(|()| std::fs::rename(&temporary, path));
+        if result.is_err() {
+            let _ = std::fs::remove_file(&temporary);
+        }
+        result
+    }
 }
 
 /// Shows the native folder picker without blocking the runtime or JS event
@@ -234,7 +249,20 @@ fn pick_file_dialog_platform(options: FileDialogOptions) -> BoxFuture<Result<Str
     })
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(target_env = "ohos")]
+fn pick_file_dialog_platform(options: FileDialogOptions) -> BoxFuture<Result<String, String>> {
+    let args = serde_json::json!({
+        "op": "picker",
+        "directory": options.directory,
+        "multiple": options.multiple,
+        "save": options.is_save(),
+        "defaultPath": options.default_path,
+        "extensions": normalized_extensions(&options.filters),
+    });
+    Box::pin(crate::ohos::call(args.to_string()))
+}
+
+#[cfg(all(target_os = "linux", not(target_env = "ohos")))]
 fn pick_file_dialog_platform(options: FileDialogOptions) -> BoxFuture<Result<String, String>> {
     let (sender, receiver) = tokio::sync::oneshot::channel();
     let spawned = std::thread::Builder::new()
@@ -269,6 +297,7 @@ fn normalized_extensions(filters: &[FileDialogFilter]) -> Vec<String> {
     extensions
 }
 
+#[cfg(any(not(target_env = "ohos"), test))]
 fn split_default_path(path: &str) -> (Option<String>, Option<String>) {
     let trimmed = path.trim();
     if trimmed.is_empty() {
@@ -623,7 +652,7 @@ mod windows_picker {
     }
 }
 
-#[cfg(any(target_os = "linux", test))]
+#[cfg(any(all(target_os = "linux", not(target_env = "ohos")), test))]
 mod linux_picker {
     #[cfg(target_os = "linux")]
     use std::io::ErrorKind;

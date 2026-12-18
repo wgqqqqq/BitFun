@@ -74,8 +74,8 @@ export function resolveNshEnvironment(
   };
 }
 
-export function readNshVersion(env = process.env) {
-  const result = spawnSync('nsh', ['--version'], {
+export function readNshVersion(env = process.env, binary = 'nsh') {
+  const result = spawnSync(binary, ['--version'], {
     encoding: 'utf8',
     env,
     windowsHide: true,
