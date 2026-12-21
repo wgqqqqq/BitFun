@@ -26,6 +26,7 @@ jobs:
       OHOS_NDK_HOME: /Applications/DevEco-Studio.app/Contents/sdk/default/openharmony
       DEVECO_STUDIO_HOME: /Applications/DevEco-Studio.app/Contents
       DEVECO_SDK_HOME: /Applications/DevEco-Studio.app/Contents/sdk
+      JAVA_HOME: /Applications/DevEco-Studio.app/Contents/jbr/Contents/Home
       NSH_BIN: /Users/user/.nsh/bin/nsh
       NSH_SOURCE: /Users/user/.nsh/nshms/nsh-platform-harmonyos/0.10.0
       DEVELOPER_ID_DIR: /Users/user/.ohos/openbitfun-desktop-developerid
@@ -42,6 +43,7 @@ jobs:
           set -euo pipefail
           echo "$DEVECO_STUDIO_HOME/tools/hvigor/bin" >> "$GITHUB_PATH"
           echo "$DEVECO_STUDIO_HOME/tools/ohpm/bin" >> "$GITHUB_PATH"
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
           echo "$OHOS_SDK_NATIVE/llvm/bin" >> "$GITHUB_PATH"
           echo "$OHOS_SDK_NATIVE/toolchains" >> "$GITHUB_PATH"
           echo "LIBCLANG_PATH=$OHOS_SDK_NATIVE/llvm/lib" >> "$GITHUB_ENV"
