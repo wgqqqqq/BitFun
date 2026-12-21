@@ -47,6 +47,28 @@ describe('formatRecentWorkspaceDate', () => {
     expect(differenceInLocalCalendarDays(now, date)).toBe(1);
   });
 
+  it.each<[number, string]>([
+    [6, 'startup.daysAgo:6'],
+    [7, 'startup.weeksAgo:1'],
+    [8, 'startup.weeksAgo:1'],
+    [13, 'startup.weeksAgo:1'],
+    [14, 'startup.weeksAgo:2'],
+    [29, 'startup.weeksAgo:4'],
+  ])('shows only completed weeks for a workspace %i days ago', (days, expected) => {
+    const now = new Date(2026, 7, 31, 12);
+    const date = new Date(2026, 7, 31 - days, 12);
+
+    expect(formatRecentWorkspaceDate(date.toISOString(), now, t, formatLocaleDate)).toBe(expected);
+  });
+
+  it('uses an absolute date at 30 days', () => {
+    const now = new Date(2026, 7, 31, 12);
+    const date = new Date(2026, 7, 1, 12);
+
+    expect(formatRecentWorkspaceDate(date.toISOString(), now, t, formatLocaleDate))
+      .toBe(`absolute:${date.toISOString()}`);
+  });
+
   it('formats a future calendar date as an absolute date', () => {
     const date = new Date(2026, 7, 7, 0, 20);
 
