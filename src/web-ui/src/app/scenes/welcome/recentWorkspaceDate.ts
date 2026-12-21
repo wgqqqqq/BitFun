@@ -24,7 +24,7 @@ export function formatRecentWorkspaceDate(
   if (diffDays === 1) return t('time.yesterday');
   if (diffDays > 1 && diffDays < 7) return t('startup.daysAgo', { count: diffDays });
   if (diffDays >= 7 && diffDays < 30) {
-    return t('startup.weeksAgo', { count: Math.ceil(diffDays / 7) });
+    return t('startup.weeksAgo', { count: Math.floor(diffDays / 7) });
   }
   return formatLocaleDate(date);
 }
