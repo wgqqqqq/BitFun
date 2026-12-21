@@ -35,7 +35,7 @@ process.exit(result.status ?? 1);
 // output and generated DevEco project in the caller's private build directory.
 async function packageHarmonyDesktop() {
   const { parseArgs } = await import('node:util');
-  const { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = await import('node:fs');
+  const { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = await import('node:fs');
   const { root, run, buildNativeUi, copyUiBundle, backendResources, copyResources, requireFiles, dshProfileResource } =
     await import('./desktop-nsh-package-common.mjs');
   const { applyPatch } = await import('./nsh-motion-runtime.mjs');
@@ -80,8 +80,8 @@ async function packageHarmonyDesktop() {
   const main = join(stage, 'entry/src/main');
   const libs = join(stage, 'entry/libs/arm64-v8a');
   const runner = join(app, '.nsh/harmonyos/runner');
-  const backend = join(work, 'cargo', ohos, profile, 'libopenbitfun_desktop_lib.so');
-  const shell = join(work, 'runner', ohos, profile, 'libnsh_platform_harmonyos.so');
+  let backend = join(work, 'cargo', ohos, profile, 'libopenbitfun_desktop_lib.so');
+  let shell = join(work, 'runner', ohos, profile, 'libnsh_platform_harmonyos.so');
   const extension = join(work, 'extension-host.js');
   if (!values['skip-build']) {
     if (!values['harmonyos-generator'] || !values['harmonyos-source']) {
@@ -134,6 +134,16 @@ async function packageHarmonyDesktop() {
         { cwd: join(root, 'src/apps/extension-host') });
     } finally {
       rmSync(scratch, { recursive: true, force: true });
+    }
+    // The repository Cargo config may override --target-dir. Resolve the
+    // actual outputs so packaging remains independent of that local policy.
+    if (!existsSync(backend)) {
+      const candidate = join(root, 'target', ohos, profile, 'libopenbitfun_desktop_lib.so');
+      if (existsSync(candidate)) backend = candidate;
+    }
+    if (!existsSync(shell)) {
+      const candidate = join(runner, 'target', ohos, profile, 'libnsh_platform_harmonyos.so');
+      if (existsSync(candidate)) shell = candidate;
     }
   }
   if (installer) {
