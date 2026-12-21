@@ -25,6 +25,7 @@ jobs:
       OHOS_SDK_NATIVE: /Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/native
       OHOS_NDK_HOME: /Applications/DevEco-Studio.app/Contents/sdk/default/openharmony
       DEVECO_STUDIO_HOME: /Applications/DevEco-Studio.app/Contents
+      DEVECO_SDK_HOME: /Applications/DevEco-Studio.app/Contents/sdk
       NSH_BIN: /Users/user/.nsh/bin/nsh
       NSH_SOURCE: /Users/user/.nsh/nshms/nsh-platform-harmonyos/0.10.0
       DEVELOPER_ID_DIR: /Users/user/.ohos/openbitfun-desktop-developerid
