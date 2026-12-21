@@ -57,9 +57,9 @@ jobs:
         run: |
           set -euo pipefail
           target="$RUNNER_TEMP/nsh-platform-harmonyos-target"
-          cargo build --locked --release --manifest-path "$NSH_SOURCE/Cargo.toml" \
+          cargo build --locked --manifest-path "$NSH_SOURCE/Cargo.toml" \
             --bin nsh-platform-harmonyos --target-dir "$target"
-          echo "path=$target/release/nsh-platform-harmonyos" >> "$GITHUB_OUTPUT"
+          echo "path=$target/debug/nsh-platform-harmonyos" >> "$GITHUB_OUTPUT"
 
       - name: Build and sign the Developer ID installer
         shell: bash
