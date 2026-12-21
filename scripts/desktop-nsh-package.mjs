@@ -79,20 +79,26 @@ async function packageHarmonyDesktop() {
   const extension = join(work, 'extension-host.js');
   if (!values['skip-build']) {
     if (!values['harmonyos-generator'] || !values['harmonyos-source']) {
-      throw new Error('Supply the NSH HarmonyOS 0.8.1 generator and extracted source via --harmonyos-generator and --harmonyos-source');
+      throw new Error('Supply the NSH HarmonyOS generator and extracted source via --harmonyos-generator and --harmonyos-source');
     }
     const generator = resolve(values['harmonyos-generator']);
     const source = resolve(values['harmonyos-source']);
     const webSource = resolve(path.dirname(nsh), '../runtime/web');
     requireFiles([generator, join(source, 'Cargo.toml'), join(webSource, 'nsh-browser.wasm')]);
-    if (!/^version = "0\.8\.1"$/m.test(readFileSync(join(source, 'Cargo.toml'), 'utf8'))) {
-      throw new Error('The HarmonyOS desktop patch is for adapter version 0.8.1');
+    const sourceVersion = readFileSync(join(source, 'Cargo.toml'), 'utf8').match(/^version = "([^"]+)"$/m)?.[1];
+    if (`v${sourceVersion}` !== NSH_VERSION) {
+      throw new Error(`The HarmonyOS generator/source must match NSH ${NSH_VERSION}, got ${sourceVersion ?? 'unknown'}`);
     }
     const scratch = mkdtempSync(join(work, 'platform-'));
     try {
       const adapter = join(scratch, 'adapter');
       cpSync(source, adapter, { recursive: true, filter: file => !['.git', 'target'].includes(path.basename(file)) });
-      applyPatch(adapter, join(patchDir, 'harmonyos-desktop.patch'));
+      // NSH 0.10 already contains the desktop integration that the legacy
+      // 0.8/0.9 patch supplied. Keep the patch for older pinned runtimes,
+      // while avoiding stale hunks against the 0.10 source layout.
+      if (NSH_VERSION !== 'v0.10.0') {
+        applyPatch(adapter, join(patchDir, 'harmonyos-desktop.patch'));
+      }
       cpSync(webSource, join(scratch, 'web'), { recursive: true });
       applyPatch(join(scratch, 'web'), join(patchDir, 'web.patch'));
       run('cargo', ['build', '--locked', '-p', 'openbitfun-desktop', '--lib', '--target', ohos,

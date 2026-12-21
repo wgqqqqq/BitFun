@@ -1,0 +1,88 @@
+name: HarmonyOS PC package
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Git ref to package
+        required: false
+        default: wgq/harmonyos-pc-upgrade
+        type: string
+  push:
+    branches:
+      - wgq/harmonyos-pc-upgrade
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    # The Developer ID key and the DevEco SDK stay on the Mac. The runner is
+    # ephemeral and is removed after this job finishes.
+    runs-on: [self-hosted, harmonyos-pc]
+    timeout-minutes: 90
+    env:
+      OHOS_SDK_NATIVE: /Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/native
+      OHOS_NDK_HOME: /Applications/DevEco-Studio.app/Contents/sdk/default/openharmony
+      DEVECO_STUDIO_HOME: /Applications/DevEco-Studio.app/Contents
+      NSH_BIN: /Users/user/.nsh/bin/nsh
+      NSH_SOURCE: /Users/user/.nsh/nshms/nsh-platform-harmonyos/0.10.0
+      DEVELOPER_ID_DIR: /Users/user/.ohos/openbitfun-desktop-developerid
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Configure DevEco tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "$DEVECO_STUDIO_HOME/tools/hvigor/bin" >> "$GITHUB_PATH"
+          echo "$DEVECO_STUDIO_HOME/tools/ohpm/bin" >> "$GITHUB_PATH"
+          echo "$OHOS_SDK_NATIVE/llvm/bin" >> "$GITHUB_PATH"
+          echo "$OHOS_SDK_NATIVE/toolchains" >> "$GITHUB_PATH"
+          echo "LIBCLANG_PATH=$OHOS_SDK_NATIVE/llvm/lib" >> "$GITHUB_ENV"
+          test -x "$NSH_BIN"
+          test -x "$DEVECO_STUDIO_HOME/tools/hvigor/bin/hvigorw"
+          test -x "$DEVECO_STUDIO_HOME/tools/ohpm/bin/ohpm"
+          test -f "$DEVELOPER_ID_DIR/OpenBitFun-PC-DeveloperID.cer"
+          test -f "$DEVELOPER_ID_DIR/OpenBitFun-PC-DeveloperID-Release.p7b"
+          test -f "$DEVELOPER_ID_DIR/OpenBitFun-PC.p12"
+
+      - name: Build the pinned HarmonyOS generator
+        id: generator
+        shell: bash
+        run: |
+          set -euo pipefail
+          target="$RUNNER_TEMP/nsh-platform-harmonyos-target"
+          cargo build --locked --release --manifest-path "$NSH_SOURCE/Cargo.toml" \
+            --bin nsh-platform-harmonyos --target-dir "$target"
+          echo "path=$target/release/nsh-platform-harmonyos" >> "$GITHUB_OUTPUT"
+
+      - name: Build and sign the Developer ID installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/openbitfun-harmonyos-pc"
+          pnpm install --frozen-lockfile
+          node scripts/desktop-nsh-package.mjs \
+            --target aarch64-unknown-linux-ohos \
+            --profile release-fast \
+            --work-dir "$work" \
+            --nsh "$NSH_BIN" \
+            --harmonyos-source "$NSH_SOURCE" \
+            --harmonyos-generator "${{ steps.generator.outputs.path }}" \
+            --installer-app \
+            --developer-id-dir "$DEVELOPER_ID_DIR"
+
+      - name: Upload HarmonyOS PC artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: openbitfun-harmonyos-pc
+          path: |
+            ${{ runner.temp }}/openbitfun-harmonyos-pc/OpenBitFun-PC-*.app
+            ${{ runner.temp }}/openbitfun-harmonyos-pc/stage/entry/build/default/outputs/default/*.hap
+            ${{ runner.temp }}/openbitfun-harmonyos-pc/stage-installer/entry/build/default/outputs/default/*.hap
+          if-no-files-found: error
