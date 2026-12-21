@@ -108,7 +108,7 @@ async function packageHarmonyDesktop() {
       cpSync(webSource, join(scratch, 'web'), { recursive: true });
       applyPatch(join(scratch, 'web'), join(patchDir, 'web.patch'));
       run('cargo', ['build', '--locked', '-p', 'openbitfun-desktop', '--lib', '--target', ohos,
-        '--profile', profile, '--target-dir', join(work, 'cargo')]);
+        '--profile', profile, '--target-dir', join(work, 'cargo')], { env });
       // Generate the Stage shell without signing or producing a debug HAP.
       // Replace its development library with the optimized runner below.
       run(generator, ['package', app, '--arch', 'arm64', '--debug', '--no-hap', '-o', stage],
