@@ -63,7 +63,13 @@ async function packageHarmonyDesktop() {
   const app = join(root, 'src/apps/desktop-nsh');
   const profile = values.profile;
   const sdk = process.env.OHOS_SDK_NATIVE;
-  const env = { ...process.env, NSH: nsh, NSH_HOME: join(work, 'home'), CARGO_TARGET_DIR: join(work, 'runner') };
+  const ohosClang = sdk && join(sdk, 'llvm/bin/aarch64-unknown-linux-ohos-clang');
+  const env = { ...process.env, NSH: nsh, NSH_HOME: join(work, 'home'), CARGO_TARGET_DIR: join(work, 'runner'),
+    ...(ohosClang ? {
+      CC_aarch64_unknown_linux_ohos: ohosClang,
+      CXX_aarch64_unknown_linux_ohos: ohosClang + '++',
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_OHOS_LINKER: ohosClang,
+    } : {}) };
   if (!sdk || 'v' + readNshVersion(env, nsh) !== NSH_VERSION) {
     throw new Error('Use the installed HarmonyOS SDK and NSH ' + NSH_VERSION);
   }
