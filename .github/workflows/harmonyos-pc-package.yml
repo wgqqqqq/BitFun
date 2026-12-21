@@ -71,6 +71,7 @@ jobs:
           set -euo pipefail
           work="$RUNNER_TEMP/openbitfun-harmonyos-pc"
           pnpm install --frozen-lockfile
+          bun install --cwd src/apps/extension-host --frozen-lockfile
           node scripts/desktop-nsh-package.mjs \
             --target aarch64-unknown-linux-ohos \
             --profile release-fast \
