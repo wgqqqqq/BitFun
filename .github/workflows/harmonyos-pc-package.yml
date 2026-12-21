@@ -59,7 +59,11 @@ jobs:
           target="$RUNNER_TEMP/nsh-platform-harmonyos-target"
           cargo build --locked --manifest-path "$NSH_SOURCE/Cargo.toml" \
             --bin nsh-platform-harmonyos --target-dir "$target"
-          echo "path=$target/debug/nsh-platform-harmonyos" >> "$GITHUB_OUTPUT"
+          # The NSH source has its own Cargo target-dir override, so Cargo
+          # writes beside the module instead of under the requested target.
+          generator="$NSH_SOURCE/target/debug/nsh-platform-harmonyos"
+          test -x "$generator"
+          echo "path=$generator" >> "$GITHUB_OUTPUT"
 
       - name: Build and sign the Developer ID installer
         shell: bash
