@@ -49,6 +49,7 @@ jobs:
           bun-version: "1.3.14"
       - name: Install build dependencies
         run: |
+          node --test scripts/ci/harmonyos-pc-package.test.mjs
           node scripts/ci/install-nsh.mjs
           pnpm install --frozen-lockfile
           bun install --cwd src/apps/extension-host --frozen-lockfile
@@ -56,7 +57,7 @@ jobs:
         run: |
           node scripts/desktop-nsh-package.mjs --target aarch64-unknown-linux-ohos \
             --work-dir "$RUNNER_TEMP/harmonyos-pc" --version "${RELEASE_VERSION:-$(jq -r .version package.json)}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: harmonyos-pc-arm64-unsigned
           path: ${{ runner.temp }}/harmonyos-pc/stage/entry/build/default/outputs/default/entry-default-unsigned.hap

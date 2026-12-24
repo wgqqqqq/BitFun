@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { harmonyVersionCode, verifyPcHap } from './ci/harmonyos-pc-package.mjs';
 
 const args = process.argv.slice(2).filter((arg) => arg !== '--');
 const ohos = 'aarch64-unknown-linux-ohos';
@@ -26,6 +27,8 @@ async function packageHarmonyDesktop() {
   const stage = join(work, 'stage');
   const app = join(root, 'src/apps/desktop-nsh');
   const profile = values.profile;
+  const version = values.version ?? JSON.parse(readFileSync(join(app, 'nsh.json'), 'utf8')).version;
+  const versionCode = harmonyVersionCode(version);
   const sdk = process.env.OHOS_SDK_NATIVE;
   if (!sdk) throw new Error('Set OHOS_SDK_NATIVE to the HarmonyOS SDK native directory');
   const clang = join(sdk, 'llvm/bin/aarch64-unknown-linux-ohos-clang');
@@ -33,6 +36,8 @@ async function packageHarmonyDesktop() {
     ...process.env,
     OHOS_NDK_HOME: path.dirname(sdk),
     LIBCLANG_PATH: join(sdk, 'llvm/lib'),
+    AR_aarch64_unknown_linux_ohos: join(sdk, 'llvm/bin/llvm-ar'),
+    RANLIB_aarch64_unknown_linux_ohos: join(sdk, 'llvm/bin/llvm-ranlib'),
     CC_aarch64_unknown_linux_ohos: clang,
     CXX_aarch64_unknown_linux_ohos: clang + '++',
     CARGO_TARGET_AARCH64_UNKNOWN_LINUX_OHOS_LINKER: clang,
@@ -57,9 +62,9 @@ async function packageHarmonyDesktop() {
       CARGO_PROFILE_RELEASE_OPT_LEVEL: 's', CARGO_PROFILE_RELEASE_LTO: 'false',
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16' },
   });
-  const backend = join(work, 'cargo', ohos, profile, 'libopenbitfun_desktop_lib.so');
+  const backend = join(root, 'target', ohos, profile, 'libopenbitfun_desktop_lib.so');
   run('cargo', ['build', '--locked', '-p', 'openbitfun-desktop', '--lib', '--target', ohos,
-    '--profile', profile, '--target-dir', join(work, 'cargo'),
+    '--profile', profile, '--target-dir', join(root, 'target'),
     '--config', 'profile.release-fast.opt-level="s"'], { env });
   run('nsh', ['package', 'src/nsh-ui/WebApp.tsx', '--target', 'web', '-o', join(work, 'web')],
     { env: webRuntimeEnv(env) });
@@ -74,14 +79,6 @@ async function packageHarmonyDesktop() {
     const appFile = join(stage, 'AppScope/app.json5');
     const config = JSON.parse(readFileSync(appFile, 'utf8'));
     config.app.bundleName = 'com.openbitfun.desktop';
-    const version = values.version ?? config.app.versionName;
-    const parts = /^(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?$/.exec(version);
-    if (!parts) throw new Error('Invalid HarmonyOS desktop version: ' + version);
-    const [, major, minor, patch, beta = 999] = parts.map(Number);
-    const versionCode = ((major * 100 + minor) * 1000 + patch) * 1000 + beta;
-    if (minor >= 100 || patch >= 1000 || (parts[4] && beta >= 999) || versionCode > 2147483647) {
-      throw new Error('HarmonyOS versionCode out of range: ' + version);
-    }
     config.app.versionName = version;
     config.app.versionCode = versionCode;
     writeFileSync(appFile, JSON.stringify(config, null, 2));
@@ -151,6 +148,7 @@ async function packageHarmonyDesktop() {
     '-p', 'buildMode=release', 'assembleHap', '--no-daemon'], { cwd: stage });
   const hap = join(stage, 'entry/build/default/outputs/default/entry-default-unsigned.hap');
   requireFiles([hap]);
+  verifyPcHap(hap, version);
   console.log('HarmonyOS desktop HAP ' + hap);
 }
 await packageHarmonyDesktop();

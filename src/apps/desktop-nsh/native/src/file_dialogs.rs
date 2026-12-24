@@ -148,23 +148,23 @@ fn write_selected_document(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     }
     #[cfg(not(target_env = "ohos"))]
     {
-    // Write beside the chosen file and replace it only after the new bytes are complete.
-    let temporary = path.with_file_name(format!(
-        ".openbitfun-export-{}-{}.tmp",
-        std::process::id(),
-        NEXT_EXPORT.fetch_add(1, Ordering::Relaxed),
-    ));
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&temporary)?;
-    let result = file.write_all(bytes).and_then(|()| file.sync_all());
-    drop(file);
-    let result = result.and_then(|()| std::fs::rename(&temporary, path));
-    if result.is_err() {
-        let _ = std::fs::remove_file(&temporary);
-    }
-    result
+        // Write beside the chosen file and replace it only after the new bytes are complete.
+        let temporary = path.with_file_name(format!(
+            ".openbitfun-export-{}-{}.tmp",
+            std::process::id(),
+            NEXT_EXPORT.fetch_add(1, Ordering::Relaxed),
+        ));
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary)?;
+        let result = file.write_all(bytes).and_then(|()| file.sync_all());
+        drop(file);
+        let result = result.and_then(|()| std::fs::rename(&temporary, path));
+        if result.is_err() {
+            let _ = std::fs::remove_file(&temporary);
+        }
+        result
     }
 }
 
